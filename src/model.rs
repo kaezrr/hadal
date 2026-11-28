@@ -22,6 +22,39 @@ impl Vertex {
 pub struct Scene {
     pub label: Option<String>,
     pub models: Vec<Model>,
+    pub camera: Camera,
+}
+
+#[derive(Debug, Clone)]
+pub struct Camera {
+    pub transform: Transform,
+    pub aspect_ratio: f32,
+    pub z_far: f32,
+    pub z_near: f32,
+    pub vertical_fov: f32,
+}
+
+impl Camera {
+    pub fn view_matrix(&self) -> Mat4 {
+        glam::camera::rh::view::look_to_mat4(
+            self.transform.position,
+            self.transform.rotation * Vec3::NEG_Z,
+            self.transform.rotation * Vec3::Y,
+        )
+    }
+
+    pub fn proj_matrix(&self) -> Mat4 {
+        glam::camera::rh::proj::vulkan::perspective(
+            self.vertical_fov,
+            self.aspect_ratio,
+            self.z_near,
+            self.z_far,
+        )
+    }
+
+    pub fn view_proj_matrix(&self) -> Mat4 {
+        self.proj_matrix() * self.view_matrix()
+    }
 }
 
 #[derive(Debug, Clone)]

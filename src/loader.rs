@@ -1,9 +1,9 @@
 use std::path::Path;
 
-use glam::{Mat4, Vec3, Vec4};
+use glam::{Mat4, Quat, Vec3, Vec4};
 use gltf::{Primitive, mesh::util::ReadColors};
 
-use crate::model::{Mesh, Model, Scene, Transform, Vertex};
+use crate::model::{Camera, Mesh, Model, Scene, Transform, Vertex};
 
 pub fn load_gltf(path: impl AsRef<Path>) -> crate::Result<Vec<Scene>> {
     let (document, buffers, _images) = gltf::import(path)?;
@@ -19,6 +19,13 @@ pub fn load_gltf(path: impl AsRef<Path>) -> crate::Result<Vec<Scene>> {
 
             Scene {
                 label: scene.name().map(String::from),
+                camera: Camera {
+                    transform: Transform::IDENTITY,
+                    aspect_ratio: 960. / 640.,
+                    z_far: 1.,
+                    z_near: 100.,
+                    vertical_fov: 75.,
+                },
                 models,
             }
         })

@@ -3,20 +3,65 @@ use wgpu::util::DeviceExt;
 
 use crate::model::{Mesh, Model, Scene, Transform};
 
+const CAMERA_BINDING: u32 = 0;
+const TRANSFORM_BINDING: u32 = 0;
+
 #[derive(Debug)]
 pub struct GpuScene {
     pub models: Vec<GpuModel>,
+    pub camera_buffer: wgpu::Buffer,
+    pub bind_group: wgpu::BindGroup,
 }
 
 impl GpuScene {
-    pub fn new(scene: &Scene, device: &wgpu::Device, layout: &wgpu::BindGroupLayout) -> Self {
+    pub fn new(
+        scene: &Scene,
+        device: &wgpu::Device,
+        layout: &wgpu::BindGroupLayout,
+        model_layout: &wgpu::BindGroupLayout,
+    ) -> Self {
         let models = scene
             .models
             .iter()
-            .map(|model| GpuModel::new(model, device, layout))
+            .map(|model| GpuModel::new(model, device, &model_layout))
             .collect();
 
-        Self { models }
+        let camera_buffer = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+            label: scene.label.as_deref(),
+            contents: bytemuck::bytes_of(&scene.camera.view_proj_matrix()),
+            usage: wgpu::BufferUsages::UNIFORM,
+        });
+
+        let bind_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: scene.label.as_deref(),
+            layout,
+            entries: &[wgpu::BindGroupEntry {
+                binding: CAMERA_BINDING,
+                resource: camera_buffer.as_entire_binding(),
+            }],
+        });
+
+        Self {
+            models,
+            camera_buffer,
+            bind_group,
+        }
+    }
+
+    pub fn create_bind_group_layout(device: &wgpu::Device) -> wgpu::BindGroupLayout {
+        device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+            label: Some("GpuModel::bind_group_layout"),
+            entries: &[wgpu::BindGroupLayoutEntry {
+                binding: CAMERA_BINDING,
+                visibility: wgpu::ShaderStages::VERTEX,
+                ty: wgpu::BindingType::Buffer {
+                    ty: wgpu::BufferBindingType::Uniform,
+                    has_dynamic_offset: false,
+                    min_binding_size: wgpu::BufferSize::new(core::mem::size_of::<Mat4>() as u64),
+                },
+                count: None,
+            }],
+        })
     }
 }
 
@@ -28,8 +73,6 @@ pub struct GpuModel {
 }
 
 impl GpuModel {
-    const TRANSFORM_BINDING: u32 = 0;
-
     pub fn new(model: &Model, device: &wgpu::Device, layout: &wgpu::BindGroupLayout) -> Self {
         let meshes = model
             .meshes
@@ -47,7 +90,7 @@ impl GpuModel {
             label: model.label.as_deref(),
             layout,
             entries: &[wgpu::BindGroupEntry {
-                binding: Self::TRANSFORM_BINDING,
+                binding: TRANSFORM_BINDING,
                 resource: transform_buffer.as_entire_binding(),
             }],
         });
@@ -63,7 +106,7 @@ impl GpuModel {
         device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("GpuModel::bind_group_layout"),
             entries: &[wgpu::BindGroupLayoutEntry {
-                binding: Self::TRANSFORM_BINDING,
+                binding: TRANSFORM_BINDING,
                 visibility: wgpu::ShaderStages::VERTEX,
                 ty: wgpu::BindingType::Buffer {
                     ty: wgpu::BufferBindingType::Uniform,

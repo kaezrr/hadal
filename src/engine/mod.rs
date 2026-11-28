@@ -5,7 +5,7 @@ use crate::{
     Result,
     engine::model::{GpuModel, GpuScene},
     load_gltf,
-    model::{Scene, Vertex},
+    model::{Camera, Mesh, Model, Scene, Transform, Vertex},
 };
 use glam::Vec3;
 use std::num::NonZeroU32;
@@ -19,6 +19,8 @@ pub struct Engine {
     render_pipeline: wgpu::RenderPipeline,
 
     model_bindgroup_layout: wgpu::BindGroupLayout,
+    scene_bindgroup_layout: wgpu::BindGroupLayout,
+
     render_scene: GpuScene,
     scene: Scene,
 }
@@ -31,15 +33,25 @@ impl Engine {
         let gpu = pollster::block_on(gpu::GpuContext::new(display, width, height))?;
 
         let model_bindgroup_layout = GpuModel::create_bind_group_layout(&gpu.device);
+        let scene_bindgroup_layout = GpuScene::create_bind_group_layout(&gpu.device);
 
-        let scenes = load_gltf("./res/models/Box.glb").expect("load glb");
-        let render_scene = GpuScene::new(&scenes[0], &gpu.device, &model_bindgroup_layout);
+        let scene = build_cube_scene();
+
+        let render_scene = GpuScene::new(
+            &scene,
+            &gpu.device,
+            &scene_bindgroup_layout,
+            &model_bindgroup_layout,
+        );
 
         let render_pipeline_layout =
             gpu.device
                 .create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
                     label: Some("render_pipeline_layout"),
-                    bind_group_layouts: &[Some(&model_bindgroup_layout)],
+                    bind_group_layouts: &[
+                        Some(&scene_bindgroup_layout),
+                        Some(&model_bindgroup_layout),
+                    ],
                     immediate_size: 0,
                 });
 
@@ -90,8 +102,9 @@ impl Engine {
             gpu,
             render_pipeline,
             model_bindgroup_layout,
+            scene_bindgroup_layout,
             render_scene,
-            scene: scenes[0].clone(),
+            scene,
         })
     }
 
@@ -129,9 +142,10 @@ impl Engine {
         });
 
         render_pass.set_pipeline(&self.render_pipeline);
+        render_pass.set_bind_group(0, &self.render_scene.bind_group, &[]);
 
         for model in &self.render_scene.models {
-            render_pass.set_bind_group(0, &model.bind_group, &[]);
+            render_pass.set_bind_group(1, &model.bind_group, &[]);
 
             for mesh in &model.meshes {
                 render_pass.set_vertex_buffer(0, mesh.vertex_buffer.slice(..));
@@ -159,5 +173,79 @@ impl Engine {
 
     pub fn resize_surface(&mut self, width: NonZeroU32, height: NonZeroU32) {
         self.gpu.configure_surface_with_size(width, height);
+    }
+}
+
+use glam::Quat;
+
+pub fn build_cube_scene() -> Scene {
+    let h = 0.5;
+
+    // (4 corners CCW seen from outside, face color)
+    let faces: [([[f32; 3]; 4], [f32; 3]); 6] = [
+        (
+            [[h, -h, h], [h, -h, -h], [h, h, -h], [h, h, h]],
+            [1.0, 0.0, 0.0],
+        ), // +X red
+        (
+            [[-h, -h, -h], [-h, -h, h], [-h, h, h], [-h, h, -h]],
+            [0.0, 1.0, 1.0],
+        ), // -X cyan
+        (
+            [[-h, h, h], [h, h, h], [h, h, -h], [-h, h, -h]],
+            [0.0, 1.0, 0.0],
+        ), // +Y green
+        (
+            [[-h, -h, -h], [h, -h, -h], [h, -h, h], [-h, -h, h]],
+            [1.0, 0.0, 1.0],
+        ), // -Y magenta
+        (
+            [[-h, -h, h], [h, -h, h], [h, h, h], [-h, h, h]],
+            [0.0, 0.0, 1.0],
+        ), // +Z blue
+        (
+            [[h, -h, -h], [-h, -h, -h], [-h, h, -h], [h, h, -h]],
+            [1.0, 1.0, 0.0],
+        ), // -Z yellow
+    ];
+
+    let mut vertices = Vec::with_capacity(24);
+    let mut indices = Vec::with_capacity(36);
+
+    for (corners, color) in faces {
+        let base = vertices.len() as u32;
+        for p in corners {
+            vertices.push(Vertex {
+                position: Vec3::from_array(p),
+                color: Vec3::from_array(color),
+            });
+        }
+        indices.extend_from_slice(&[base, base + 1, base + 2, base, base + 2, base + 3]);
+    }
+
+    Scene {
+        label: Some("Cube Scene".to_string()),
+
+        models: vec![Model {
+            label: Some("Cube".to_string()),
+            meshes: vec![Mesh {
+                label: Some("Cube".to_string()),
+                vertices,
+                indices,
+            }],
+            transform: Transform::IDENTITY,
+        }],
+
+        camera: Camera {
+            transform: Transform {
+                position: Vec3::new(0.0, 0.0, 5.0),
+                rotation: Quat::IDENTITY,
+                scale: Vec3::ONE,
+            },
+            aspect_ratio: 960. / 640.,
+            z_far: 1.,
+            z_near: 100.,
+            vertical_fov: 75.,
+        },
     }
 }
