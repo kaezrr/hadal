@@ -10,8 +10,9 @@ use crate::{
 use glam::Vec3;
 use std::num::NonZeroU32;
 use wgpu::{
-    IndexFormat, PipelineCompilationOptions, RenderPassColorAttachment, RenderPassDescriptor,
-    TextureViewDescriptor, wgt::WgpuHasDisplayHandle,
+    DepthBiasState, DepthStencilState, IndexFormat, PipelineCompilationOptions,
+    RenderPassColorAttachment, RenderPassDepthStencilAttachment, RenderPassDescriptor,
+    StencilState, TextureViewDescriptor, wgt::WgpuHasDisplayHandle,
 };
 
 pub struct Engine {
@@ -20,6 +21,8 @@ pub struct Engine {
 
     model_bindgroup_layout: wgpu::BindGroupLayout,
     scene_bindgroup_layout: wgpu::BindGroupLayout,
+
+    depth_buffer: DepthBuffer,
 
     render_scene: GpuScene,
     scene: Scene,
@@ -64,6 +67,12 @@ impl Engine {
                 ),
             });
 
+        let depth_buffer = DepthBuffer::new(
+            &gpu.device,
+            gpu.config.width.try_into().unwrap(),
+            gpu.config.height.try_into().unwrap(),
+        );
+
         let render_pipeline = gpu
             .device
             .create_render_pipeline(&wgpu::RenderPipelineDescriptor {
@@ -75,6 +84,7 @@ impl Engine {
                     compilation_options: PipelineCompilationOptions::default(),
                     buffers: &[Some(Vertex::LAYOUT)],
                 },
+
                 primitive: wgpu::PrimitiveState {
                     topology: wgpu::PrimitiveTopology::TriangleList,
                     strip_index_format: None,
@@ -82,7 +92,15 @@ impl Engine {
                     cull_mode: Some(wgpu::Face::Back),
                     ..Default::default()
                 },
-                depth_stencil: None,
+
+                depth_stencil: Some(DepthStencilState {
+                    format: DepthBuffer::FORMAT,
+                    depth_write_enabled: Some(true),
+                    depth_compare: Some(wgpu::CompareFunction::Less),
+                    stencil: StencilState::default(),
+                    bias: DepthBiasState::default(),
+                }),
+
                 multisample: wgpu::MultisampleState::default(),
                 fragment: Some(wgpu::FragmentState {
                     module: &shader_module,
@@ -101,8 +119,11 @@ impl Engine {
         Ok(Self {
             gpu,
             render_pipeline,
+
             model_bindgroup_layout,
             scene_bindgroup_layout,
+
+            depth_buffer,
             render_scene,
             scene,
         })
@@ -129,6 +150,7 @@ impl Engine {
 
         let mut render_pass = command_encoder.begin_render_pass(&RenderPassDescriptor {
             label: Some("render_pass"),
+
             color_attachments: &[Some(RenderPassColorAttachment {
                 view: &surface_view,
                 depth_slice: None,
@@ -138,6 +160,16 @@ impl Engine {
                     store: wgpu::StoreOp::Store,
                 },
             })],
+
+            depth_stencil_attachment: Some(RenderPassDepthStencilAttachment {
+                view: &self.depth_buffer.view,
+                depth_ops: Some(wgpu::Operations {
+                    load: wgpu::LoadOp::Clear(1.0),
+                    store: wgpu::StoreOp::Discard,
+                }),
+                stencil_ops: None,
+            }),
+
             ..Default::default()
         });
 
@@ -159,7 +191,7 @@ impl Engine {
         let transform = &mut self.scene.models[0].transform;
 
         transform.rotation *=
-            glam::Quat::from_axis_angle(Vec3::new(1.0, 1.0, 0.0), 0.1f32.to_radians()).normalize();
+            glam::Quat::from_axis_angle(Vec3::new(0.0, 1.0, 0.0), 0.5f32.to_radians()).normalize();
 
         self.render_scene.models[0].update_transform(&self.gpu.queue, transform);
 
@@ -173,6 +205,41 @@ impl Engine {
 
     pub fn resize_surface(&mut self, width: NonZeroU32, height: NonZeroU32) {
         self.gpu.configure_surface_with_size(width, height);
+        self.depth_buffer = DepthBuffer::new(&self.gpu.device, width, height);
+        self.scene.camera.aspect_ratio = width.get() as f32 / height.get() as f32;
+        self.render_scene
+            .update_camera(&self.gpu.queue, &self.scene.camera);
+    }
+}
+
+pub struct DepthBuffer {
+    view: wgpu::TextureView,
+    texture: wgpu::Texture,
+}
+
+impl DepthBuffer {
+    pub const FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Depth16Unorm;
+
+    pub fn new(device: &wgpu::Device, width: NonZeroU32, height: NonZeroU32) -> Self {
+        let texture = device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("DepthTexture::texture"),
+            size: wgpu::Extent3d {
+                width: width.into(),
+                height: height.into(),
+                depth_or_array_layers: 1,
+            },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: Self::FORMAT,
+            usage: wgpu::TextureUsages::TRANSIENT_ATTACHMENT
+                | wgpu::TextureUsages::RENDER_ATTACHMENT,
+            view_formats: &[],
+        });
+
+        let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
+
+        Self { view, texture }
     }
 }
 
@@ -238,14 +305,14 @@ pub fn build_cube_scene() -> Scene {
 
         camera: Camera {
             transform: Transform {
-                position: Vec3::new(0.0, 0.0, 5.0),
+                position: Vec3::new(0.0, 0.0, 2.0),
                 rotation: Quat::IDENTITY,
                 scale: Vec3::ONE,
             },
             aspect_ratio: 960. / 640.,
-            z_far: 1.,
-            z_near: 100.,
-            vertical_fov: 75.,
+            z_far: 100.,
+            z_near: 1.,
+            vertical_fov: f32::to_radians(60.),
         },
     }
 }

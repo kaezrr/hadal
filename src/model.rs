@@ -44,7 +44,7 @@ impl Camera {
     }
 
     pub fn proj_matrix(&self) -> Mat4 {
-        glam::camera::rh::proj::vulkan::perspective(
+        glam::camera::rh::proj::directx::perspective(
             self.vertical_fov,
             self.aspect_ratio,
             self.z_near,

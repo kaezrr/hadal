@@ -1,7 +1,7 @@
 use glam::Mat4;
 use wgpu::util::DeviceExt;
 
-use crate::model::{Mesh, Model, Scene, Transform};
+use crate::model::{Camera, Mesh, Model, Scene, Transform};
 
 const CAMERA_BINDING: u32 = 0;
 const TRANSFORM_BINDING: u32 = 0;
@@ -23,13 +23,13 @@ impl GpuScene {
         let models = scene
             .models
             .iter()
-            .map(|model| GpuModel::new(model, device, &model_layout))
+            .map(|model| GpuModel::new(model, device, model_layout))
             .collect();
 
         let camera_buffer = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
             label: scene.label.as_deref(),
             contents: bytemuck::bytes_of(&scene.camera.view_proj_matrix()),
-            usage: wgpu::BufferUsages::UNIFORM,
+            usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
         });
 
         let bind_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
@@ -62,6 +62,14 @@ impl GpuScene {
                 count: None,
             }],
         })
+    }
+
+    pub fn update_camera(&self, queue: &wgpu::Queue, camera: &Camera) {
+        queue.write_buffer(
+            &self.camera_buffer,
+            0,
+            bytemuck::bytes_of(&camera.view_proj_matrix()),
+        );
     }
 }
 
