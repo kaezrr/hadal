@@ -20,11 +20,32 @@ impl Vertex {
     };
 }
 
+#[repr(C)]
+#[derive(Debug, Clone)]
+pub struct Light {
+    pub color: Vec3,
+    pub intensity: f32,
+    pub transform: Transform,
+}
+
+impl Light {
+    pub const SUN: Self = Self {
+        color: Vec3::new(1.0, 0.96, 0.90),
+        intensity: 1.1,
+        transform: Transform {
+            position: Vec3::ZERO,
+            rotation: Quat::from_xyzw(-0.3647052, -0.2778159, -0.1150751, 0.8804762),
+            scale: Vec3::ONE,
+        },
+    };
+}
+
 #[derive(Debug, Clone)]
 pub struct Scene {
     pub label: Option<String>,
     pub models: Vec<Model>,
     pub camera: Camera,
+    pub sun: Light,
 }
 
 #[derive(Debug, Clone)]

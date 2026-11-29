@@ -191,7 +191,7 @@ impl Engine {
         let transform = &mut self.scene.models[0].transform;
 
         transform.rotation *=
-            glam::Quat::from_axis_angle(Vec3::new(0.0, 0.0, 1.0), 0.5f32.to_radians()).normalize();
+            glam::Quat::from_axis_angle(Vec3::new(1.0, 0.0, 1.0), 0.2f32.to_radians()).normalize();
 
         self.render_scene.models[0].update_transform(&self.gpu.queue, transform);
 

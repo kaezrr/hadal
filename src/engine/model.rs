@@ -1,19 +1,20 @@
-use glam::Mat4;
+use glam::{Mat4, Vec3, Vec4};
 use wgpu::util::DeviceExt;
 
-use crate::model::{Camera, Mesh, Model, Scene, Transform};
-
-const CAMERA_BINDING: u32 = 0;
-const TRANSFORM_BINDING: u32 = 0;
+use crate::model::{Camera, Light, Mesh, Model, Scene, Transform};
 
 #[derive(Debug)]
 pub struct GpuScene {
     pub models: Vec<GpuModel>,
     pub camera_buffer: wgpu::Buffer,
+    pub sun_buffer: wgpu::Buffer,
     pub bind_group: wgpu::BindGroup,
 }
 
 impl GpuScene {
+    const CAMERA_BINDING: u32 = 0;
+    const SUN_BINDING: u32 = 1;
+
     pub fn new(
         scene: &Scene,
         device: &wgpu::Device,
@@ -28,22 +29,35 @@ impl GpuScene {
 
         let camera_buffer = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
             label: scene.label.as_deref(),
-            contents: bytemuck::bytes_of(&scene.camera.view_proj_matrix()),
+            contents: bytemuck::bytes_of(&GpuCamera::new(&scene.camera)),
             usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+        });
+
+        let sun_buffer = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+            label: scene.label.as_deref(),
+            contents: bytemuck::bytes_of(&GpuLight::new(&scene.sun)),
+            usage: wgpu::BufferUsages::UNIFORM,
         });
 
         let bind_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: scene.label.as_deref(),
             layout,
-            entries: &[wgpu::BindGroupEntry {
-                binding: CAMERA_BINDING,
-                resource: camera_buffer.as_entire_binding(),
-            }],
+            entries: &[
+                wgpu::BindGroupEntry {
+                    binding: Self::CAMERA_BINDING,
+                    resource: camera_buffer.as_entire_binding(),
+                },
+                wgpu::BindGroupEntry {
+                    binding: Self::SUN_BINDING,
+                    resource: sun_buffer.as_entire_binding(),
+                },
+            ],
         });
 
         Self {
             models,
             camera_buffer,
+            sun_buffer,
             bind_group,
         }
     }
@@ -51,16 +65,32 @@ impl GpuScene {
     pub fn create_bind_group_layout(device: &wgpu::Device) -> wgpu::BindGroupLayout {
         device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("GpuModel::bind_group_layout"),
-            entries: &[wgpu::BindGroupLayoutEntry {
-                binding: CAMERA_BINDING,
-                visibility: wgpu::ShaderStages::VERTEX,
-                ty: wgpu::BindingType::Buffer {
-                    ty: wgpu::BufferBindingType::Uniform,
-                    has_dynamic_offset: false,
-                    min_binding_size: wgpu::BufferSize::new(core::mem::size_of::<Mat4>() as u64),
+            entries: &[
+                wgpu::BindGroupLayoutEntry {
+                    binding: Self::CAMERA_BINDING,
+                    visibility: wgpu::ShaderStages::VERTEX_FRAGMENT,
+                    ty: wgpu::BindingType::Buffer {
+                        ty: wgpu::BufferBindingType::Uniform,
+                        has_dynamic_offset: false,
+                        min_binding_size: wgpu::BufferSize::new(
+                            core::mem::size_of::<GpuCamera>() as u64
+                        ),
+                    },
+                    count: None,
                 },
-                count: None,
-            }],
+                wgpu::BindGroupLayoutEntry {
+                    binding: Self::SUN_BINDING,
+                    visibility: wgpu::ShaderStages::FRAGMENT,
+                    ty: wgpu::BindingType::Buffer {
+                        ty: wgpu::BufferBindingType::Uniform,
+                        has_dynamic_offset: false,
+                        min_binding_size: wgpu::BufferSize::new(
+                            core::mem::size_of::<GpuLight>() as u64
+                        ),
+                    },
+                    count: None,
+                },
+            ],
         })
     }
 
@@ -68,7 +98,7 @@ impl GpuScene {
         queue.write_buffer(
             &self.camera_buffer,
             0,
-            bytemuck::bytes_of(&camera.view_proj_matrix()),
+            bytemuck::bytes_of(&GpuCamera::new(camera)),
         );
     }
 }
@@ -81,6 +111,8 @@ pub struct GpuModel {
 }
 
 impl GpuModel {
+    const TRANSFORM_BINDING: u32 = 0;
+
     pub fn new(model: &Model, device: &wgpu::Device, layout: &wgpu::BindGroupLayout) -> Self {
         let meshes = model
             .meshes
@@ -98,7 +130,7 @@ impl GpuModel {
             label: model.label.as_deref(),
             layout,
             entries: &[wgpu::BindGroupEntry {
-                binding: TRANSFORM_BINDING,
+                binding: Self::TRANSFORM_BINDING,
                 resource: transform_buffer.as_entire_binding(),
             }],
         });
@@ -114,7 +146,7 @@ impl GpuModel {
         device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("GpuModel::bind_group_layout"),
             entries: &[wgpu::BindGroupLayoutEntry {
-                binding: TRANSFORM_BINDING,
+                binding: Self::TRANSFORM_BINDING,
                 visibility: wgpu::ShaderStages::VERTEX,
                 ty: wgpu::BindingType::Buffer {
                     ty: wgpu::BufferBindingType::Uniform,
@@ -160,6 +192,42 @@ impl GpuMesh {
             vertex_buffer,
             index_buffer,
             index_count: mesh.indices.len() as u32,
+        }
+    }
+}
+
+#[repr(C)]
+#[derive(Debug, Clone, Copy, bytemuck::NoUninit)]
+struct GpuLight {
+    color: Vec4,
+    world_position: Vec4,
+    world_direction: Vec4,
+}
+
+impl GpuLight {
+    pub fn new(light: &Light) -> Self {
+        let world_direction = (light.transform.rotation * Vec3::NEG_Z).to_homogeneous();
+
+        Self {
+            color: light.color.extend(light.intensity),
+            world_position: light.transform.position.to_homogeneous(),
+            world_direction,
+        }
+    }
+}
+
+#[repr(C)]
+#[derive(Debug, Clone, Copy, bytemuck::NoUninit)]
+struct GpuCamera {
+    world_position: Vec4,
+    view_projection: Mat4,
+}
+
+impl GpuCamera {
+    pub fn new(camera: &Camera) -> Self {
+        Self {
+            world_position: camera.transform.position.to_homogeneous(),
+            view_projection: camera.view_proj_matrix(),
         }
     }
 }

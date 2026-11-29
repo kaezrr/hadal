@@ -23,3 +23,5 @@ unwrap_used = "warn"
 expect_used = "warn"
 
 cast_possible_truncation = "allow"
+cast_precision_loss = "allow"
+unreadable_literal = "allow"

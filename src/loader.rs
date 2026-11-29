@@ -3,7 +3,7 @@ use std::path::Path;
 use glam::{Mat4, Vec3, Vec4};
 use gltf::{Primitive, camera::Projection, mesh::util::ReadColors};
 
-use crate::model::{Camera, Mesh, Model, Scene, Transform, Vertex};
+use crate::model::{Camera, Light, Mesh, Model, Scene, Transform, Vertex};
 
 pub fn load_gltf(path: impl AsRef<Path>) -> crate::Result<Vec<Scene>> {
     let (document, buffers, _images) = gltf::import(path)?;
@@ -27,6 +27,7 @@ pub fn load_gltf(path: impl AsRef<Path>) -> crate::Result<Vec<Scene>> {
             Scene {
                 label: scene.name().map(String::from),
                 camera: cameras.into_iter().next().unwrap_or_default(),
+                sun: Light::SUN,
                 models,
             }
         })

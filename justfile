@@ -3,6 +3,9 @@ export RUST_LOG := "info"
 run:
     cargo run
 
+build-run: shaderc
+    cargo run
+
 build: shaderc
     cargo build
 
