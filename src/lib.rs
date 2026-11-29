@@ -2,17 +2,21 @@ mod engine;
 mod loader;
 mod model;
 
+use glam::Quat;
 use std::{num::NonZeroU32, sync::Arc};
 use winit::{
     application::ApplicationHandler,
     dpi::LogicalSize,
-    event::{KeyEvent, WindowEvent},
+    event::{DeviceEvent, DeviceId, KeyEvent, WindowEvent},
     event_loop::ActiveEventLoop,
     keyboard::{KeyCode, PhysicalKey},
     window::{Window, WindowId},
 };
 
-use crate::engine::Engine;
+use crate::{
+    engine::Engine,
+    model::{Camera, Scene},
+};
 
 pub use loader::load_gltf;
 
@@ -39,6 +43,9 @@ type Result<T> = core::result::Result<T, Error>;
 struct State {
     window: Arc<Window>,
     engine: Engine,
+    camera: CameraController,
+    scene: Scene,
+    last_frame: std::time::Instant,
 }
 
 #[derive(Default)]
@@ -69,12 +76,22 @@ impl ApplicationHandler for Application {
 
         log::info!("Window successfully created");
 
+        let scene = &load_gltf("./res/models/DamagedHelmet.glb").expect("load model")[0];
+
         let engine =
-            Engine::new(window.clone(), width, height).expect("failed to initialize engine");
+            Engine::new(window.clone(), scene, width, height).expect("failed to initialize engine");
+
+        let camera = CameraController::new(&scene.camera);
 
         log::info!("Engine successfully initialized");
 
-        self.state = Some(State { window, engine });
+        self.state = Some(State {
+            window,
+            engine,
+            camera,
+            scene: scene.clone(),
+            last_frame: std::time::Instant::now(),
+        });
     }
 
     fn window_event(&mut self, event_loop: &ActiveEventLoop, _: WindowId, event: WindowEvent) {
@@ -85,7 +102,13 @@ impl ApplicationHandler for Application {
 
         match event {
             WindowEvent::RedrawRequested => {
+                let delta = state.last_frame.elapsed();
+                state.last_frame = std::time::Instant::now();
+
+                state.update(delta);
+                state.engine.synchronize(&state.scene);
                 state.engine.render_frame();
+
                 state.window.request_redraw();
             }
 
@@ -107,21 +130,28 @@ impl ApplicationHandler for Application {
                     return;
                 };
 
-                state.engine.resize_surface(width, height);
+                state.resize_surface(width, height);
             }
 
             x => log::debug!("ignoring event: {x:?}"),
+        }
+    }
+
+    fn device_event(&mut self, _: &ActiveEventLoop, _: DeviceId, event: DeviceEvent) {
+        let Some(ref mut state) = self.state else {
+            log::warn!("device event before window initialized");
+            return;
+        };
+
+        if let DeviceEvent::MouseMotion { delta } = event {
+            state.handle_mouse_event(delta.0 as f32, delta.1 as f32);
         }
     }
 }
 
 impl State {
     /// Handles keyboard input and returns whether application should quit
-    #[expect(
-        clippy::unused_self,
-        reason = "engine key events are not yet implemented"
-    )]
-    fn handle_key_should_quit(&self, event: &winit::event::KeyEvent) -> bool {
+    fn handle_key_should_quit(&mut self, event: &winit::event::KeyEvent) -> bool {
         let KeyEvent {
             physical_key: PhysicalKey::Code(key),
             state,
@@ -132,6 +162,111 @@ impl State {
             return false;
         };
 
-        *key == KeyCode::Escape && state.is_pressed()
+        let pressed = state.is_pressed();
+        self.camera.process_key(*key, pressed);
+        *key == KeyCode::Escape && pressed
+    }
+
+    fn handle_mouse_event(&mut self, dx: f32, dy: f32) {
+        self.camera.process_mouse(dx, dy);
+    }
+
+    fn resize_surface(&mut self, width: NonZeroU32, height: NonZeroU32) {
+        let camera = &mut self.scene.camera;
+        camera.aspect_ratio = width.get() as f32 / height.get() as f32;
+        self.engine.resize_surface(width, height);
+    }
+
+    fn update(&mut self, dt: std::time::Duration) {
+        let delta = dt.as_secs_f32();
+        let model = &mut self.scene.models[0].transform;
+
+        model.rotation *= Quat::from_rotation_z(f32::to_radians(10.) * delta).normalize();
+        self.camera.update(&mut self.scene.camera, dt);
+    }
+}
+
+struct CameraController {
+    sensitivity: f32,
+    speed: f32,
+    directions: Directions,
+
+    yaw: f32,
+    pitch: f32,
+}
+
+impl CameraController {
+    const MAX_PITCH_ANGLE: f32 = f32::to_radians(89.);
+
+    pub fn new(camera: &Camera) -> Self {
+        let (yaw, pitch, _roll) = camera.transform.rotation.to_euler(glam::EulerRot::YXZ);
+
+        Self {
+            sensitivity: 0.005,
+            speed: 3.0,
+            directions: Directions::empty(),
+            yaw,
+            pitch,
+        }
+    }
+
+    pub fn process_key(&mut self, key: KeyCode, pressed: bool) {
+        match key {
+            KeyCode::KeyW => self.directions.set(Directions::FORWARD, pressed),
+            KeyCode::KeyA => self.directions.set(Directions::LEFT, pressed),
+            KeyCode::KeyS => self.directions.set(Directions::BACKWARD, pressed),
+            KeyCode::KeyD => self.directions.set(Directions::RIGHT, pressed),
+            KeyCode::Space => self.directions.set(Directions::UP, pressed),
+            KeyCode::ControlLeft => self.directions.set(Directions::DOWN, pressed),
+            _ => (),
+        }
+    }
+
+    pub fn process_mouse(&mut self, dx: f32, dy: f32) {
+        self.yaw = dx.mul_add(-self.sensitivity, self.yaw);
+        let pitch = dy.mul_add(-self.sensitivity, self.pitch);
+
+        self.pitch = pitch.clamp(-Self::MAX_PITCH_ANGLE, Self::MAX_PITCH_ANGLE);
+    }
+
+    pub fn update(&self, camera: &mut Camera, dt: std::time::Duration) {
+        let dt = dt.as_secs_f32();
+
+        let rotation = Quat::from_rotation_y(self.yaw) * Quat::from_rotation_x(self.pitch);
+        let mut direction_vector = rotation * self.directions.as_vec3();
+
+        // Updating these separately so that going up or down is independent of the looking direction
+        direction_vector.y += i32::from(self.directions.contains(Directions::UP)) as f32;
+        direction_vector.y -= i32::from(self.directions.contains(Directions::DOWN)) as f32;
+
+        camera.transform.position += self.speed * direction_vector * dt;
+        camera.transform.rotation = rotation;
+    }
+}
+
+bitflags::bitflags! {
+    pub struct Directions : u8 {
+        const FORWARD = 1 << 0;
+        const BACKWARD = 1 << 1;
+        const LEFT = 1 << 2;
+        const RIGHT = 1 << 3;
+        const UP = 1 << 4;
+        const DOWN = 1 << 5;
+    }
+
+}
+
+impl Directions {
+    #[must_use]
+    pub fn as_vec3(&self) -> glam::Vec3 {
+        let mut vec = glam::Vec3::ZERO;
+
+        vec.z -= i32::from(self.contains(Self::FORWARD)) as f32;
+        vec.z += i32::from(self.contains(Self::BACKWARD)) as f32;
+
+        vec.x += i32::from(self.contains(Self::RIGHT)) as f32;
+        vec.x -= i32::from(self.contains(Self::LEFT)) as f32;
+
+        vec.normalize_or_zero()
     }
 }

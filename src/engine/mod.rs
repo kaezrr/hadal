@@ -4,11 +4,11 @@ mod model;
 use crate::{
     Result,
     engine::model::{GpuModel, GpuScene},
-    load_gltf,
     model::{Scene, Vertex},
 };
-use glam::Vec3;
+
 use std::num::NonZeroU32;
+
 use wgpu::{
     DepthBiasState, DepthStencilState, IndexFormat, PipelineCompilationOptions,
     RenderPassColorAttachment, RenderPassDepthStencilAttachment, RenderPassDescriptor,
@@ -23,13 +23,11 @@ pub struct Engine {
     scene_bindgroup_layout: wgpu::BindGroupLayout,
 
     depth_buffer: DepthBuffer,
-
-    render_scene: GpuScene,
-    scene: Scene,
+    scene: GpuScene,
 }
 
 impl Engine {
-    pub fn new<T>(display: T, width: NonZeroU32, height: NonZeroU32) -> Result<Self>
+    pub fn new<T>(display: T, scene: &Scene, width: NonZeroU32, height: NonZeroU32) -> Result<Self>
     where
         T: WgpuHasDisplayHandle + Into<wgpu::SurfaceTarget<'static>> + Clone,
     {
@@ -38,10 +36,8 @@ impl Engine {
         let model_bindgroup_layout = GpuModel::create_bind_group_layout(&gpu.device);
         let scene_bindgroup_layout = GpuScene::create_bind_group_layout(&gpu.device);
 
-        let scene = load_gltf("./res/models/DamagedHelmet.glb").unwrap()[0].clone();
-
         let render_scene = GpuScene::new(
-            &scene,
+            scene,
             &gpu.device,
             &scene_bindgroup_layout,
             &model_bindgroup_layout,
@@ -124,12 +120,11 @@ impl Engine {
             scene_bindgroup_layout,
 
             depth_buffer,
-            render_scene,
-            scene,
+            scene: render_scene,
         })
     }
 
-    pub fn render_frame(&mut self) {
+    pub fn render_frame(&self) {
         let Some((surface_texture, reconfig_surface)) = self.gpu.acquire_surface() else {
             log::warn!("Could not obtain surface texture, skipping frame...");
             return;
@@ -174,9 +169,9 @@ impl Engine {
         });
 
         render_pass.set_pipeline(&self.render_pipeline);
-        render_pass.set_bind_group(0, &self.render_scene.bind_group, &[]);
+        render_pass.set_bind_group(0, &self.scene.bind_group, &[]);
 
-        for model in &self.render_scene.models {
+        for model in &self.scene.models {
             render_pass.set_bind_group(1, &model.bind_group, &[]);
 
             for mesh in &model.meshes {
@@ -188,13 +183,6 @@ impl Engine {
 
         drop(render_pass);
 
-        let transform = &mut self.scene.models[0].transform;
-
-        transform.rotation *=
-            glam::Quat::from_axis_angle(Vec3::new(0.0, 0.0, 1.0), 0.2f32.to_radians()).normalize();
-
-        self.render_scene.models[0].update_transform(&self.gpu.queue, transform);
-
         self.gpu.queue.submit([command_encoder.finish()]);
         self.gpu.queue.present(surface_texture);
 
@@ -203,12 +191,20 @@ impl Engine {
         }
     }
 
+    // WARN: This will break once you start reordering or adding/removing models in the scene
+    pub fn synchronize(&self, scene: &Scene) {
+        // Update all the models
+        for (gpu_model, model) in self.scene.models.iter().zip(scene.models.iter()) {
+            gpu_model.update_transform(&self.gpu.queue, &model.transform);
+        }
+
+        // Update the camera
+        self.scene.update_camera(&self.gpu.queue, &scene.camera);
+    }
+
     pub fn resize_surface(&mut self, width: NonZeroU32, height: NonZeroU32) {
         self.gpu.configure_surface_with_size(width, height);
         self.depth_buffer = DepthBuffer::new(&self.gpu.device, width, height);
-        self.scene.camera.aspect_ratio = width.get() as f32 / height.get() as f32;
-        self.render_scene
-            .update_camera(&self.gpu.queue, &self.scene.camera);
     }
 }
 
