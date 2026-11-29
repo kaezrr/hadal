@@ -7,7 +7,7 @@ use std::{num::NonZeroU32, sync::Arc};
 use winit::{
     application::ApplicationHandler,
     dpi::LogicalSize,
-    event::{DeviceEvent, DeviceId, KeyEvent, WindowEvent},
+    event::{DeviceEvent, DeviceId, KeyEvent, MouseButton, WindowEvent},
     event_loop::ActiveEventLoop,
     keyboard::{KeyCode, PhysicalKey},
     window::{Window, WindowId},
@@ -51,6 +51,7 @@ struct State {
 #[derive(Default)]
 pub struct Application {
     state: Option<State>,
+    cursor_grabbed: bool,
 }
 
 impl ApplicationHandler for Application {
@@ -133,6 +134,24 @@ impl ApplicationHandler for Application {
                 state.resize_surface(width, height);
             }
 
+            WindowEvent::MouseInput {
+                state: button_state,
+                button,
+                ..
+            } if button_state.is_pressed() => {
+                if button == MouseButton::Right {
+                    self.cursor_grabbed = !self.cursor_grabbed;
+
+                    let _ = state.window.set_cursor_grab(if self.cursor_grabbed {
+                        winit::window::CursorGrabMode::Locked
+                    } else {
+                        winit::window::CursorGrabMode::None
+                    });
+
+                    state.window.set_cursor_visible(!self.cursor_grabbed);
+                }
+            }
+
             x => log::debug!("ignoring event: {x:?}"),
         }
     }
@@ -142,6 +161,10 @@ impl ApplicationHandler for Application {
             log::warn!("device event before window initialized");
             return;
         };
+
+        if !self.cursor_grabbed {
+            return;
+        }
 
         if let DeviceEvent::MouseMotion { delta } = event {
             state.handle_mouse_event(delta.0 as f32, delta.1 as f32);

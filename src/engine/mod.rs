@@ -192,6 +192,7 @@ impl Engine {
     }
 
     // WARN: This will break once you start reordering or adding/removing models in the scene
+    /// Synchronize internal GPU resources for the given scene, should be called before `Engine::render_frame`
     pub fn synchronize(&self, scene: &Scene) {
         // Update all the models
         for (gpu_model, model) in self.scene.models.iter().zip(scene.models.iter()) {
