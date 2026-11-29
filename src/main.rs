@@ -6,5 +6,7 @@ fn main() -> anyhow::Result<()> {
     let event_loop = winit::event_loop::EventLoop::new()?;
     let mut application = Application::default();
 
+    event_loop.set_control_flow(winit::event_loop::ControlFlow::Poll);
+
     Ok(event_loop.run_app(&mut application)?)
 }

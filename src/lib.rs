@@ -157,14 +157,14 @@ impl ApplicationHandler for Application {
     }
 
     fn device_event(&mut self, _: &ActiveEventLoop, _: DeviceId, event: DeviceEvent) {
+        if !self.cursor_grabbed {
+            return;
+        }
+
         let Some(ref mut state) = self.state else {
             log::warn!("device event before window initialized");
             return;
         };
-
-        if !self.cursor_grabbed {
-            return;
-        }
 
         if let DeviceEvent::MouseMotion { delta } = event {
             state.handle_mouse_event(delta.0 as f32, delta.1 as f32);

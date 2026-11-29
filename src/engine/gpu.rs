@@ -50,7 +50,7 @@ impl GpuContext {
             color_space: wgpu::SurfaceColorSpace::Auto,
             width: width.get(),
             height: height.get(),
-            present_mode: wgpu::PresentMode::AutoVsync,
+            present_mode: wgpu::PresentMode::AutoNoVsync,
             desired_maximum_frame_latency: 2,
             alpha_mode: capabilities.alpha_modes[0],
             view_formats: vec![],
