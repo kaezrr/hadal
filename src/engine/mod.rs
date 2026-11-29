@@ -5,7 +5,7 @@ use crate::{
     Result,
     engine::model::{GpuModel, GpuScene},
     load_gltf,
-    model::{Camera, Mesh, Model, Scene, Transform, Vertex},
+    model::{Scene, Vertex},
 };
 use glam::Vec3;
 use std::num::NonZeroU32;
@@ -190,10 +190,8 @@ impl Engine {
 
         let transform = &mut self.scene.models[0].transform;
 
-        // transform.rotation *=
-        //     glam::Quat::from_axis_angle(Vec3::new(0.0, 0.0, 1.0), 0.5f32.to_radians()).normalize();
-
-        dbg!(&transform);
+        transform.rotation *=
+            glam::Quat::from_axis_angle(Vec3::new(0.0, 0.0, 1.0), 0.5f32.to_radians()).normalize();
 
         self.render_scene.models[0].update_transform(&self.gpu.queue, transform);
 
@@ -242,69 +240,5 @@ impl DepthBuffer {
         let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
 
         Self { view, texture }
-    }
-}
-
-use glam::Quat;
-
-pub fn build_cube_scene() -> Scene {
-    let h = 0.5;
-
-    // (4 corners CCW seen from outside, face color)
-    let faces: [([[f32; 3]; 4], [f32; 3]); 6] = [
-        (
-            [[h, -h, h], [h, -h, -h], [h, h, -h], [h, h, h]],
-            [1.0, 0.0, 0.0],
-        ), // +X red
-        (
-            [[-h, -h, -h], [-h, -h, h], [-h, h, h], [-h, h, -h]],
-            [0.0, 1.0, 1.0],
-        ), // -X cyan
-        (
-            [[-h, h, h], [h, h, h], [h, h, -h], [-h, h, -h]],
-            [0.0, 1.0, 0.0],
-        ), // +Y green
-        (
-            [[-h, -h, -h], [h, -h, -h], [h, -h, h], [-h, -h, h]],
-            [1.0, 0.0, 1.0],
-        ), // -Y magenta
-        (
-            [[-h, -h, h], [h, -h, h], [h, h, h], [-h, h, h]],
-            [0.0, 0.0, 1.0],
-        ), // +Z blue
-        (
-            [[h, -h, -h], [-h, -h, -h], [-h, h, -h], [h, h, -h]],
-            [1.0, 1.0, 0.0],
-        ), // -Z yellow
-    ];
-
-    let mut vertices = Vec::with_capacity(24);
-    let mut indices = Vec::with_capacity(36);
-
-    for (corners, color) in faces {
-        let base = vertices.len() as u32;
-        for p in corners {
-            vertices.push(Vertex {
-                position: Vec3::from_array(p),
-                color: Vec3::from_array(color),
-            });
-        }
-        indices.extend_from_slice(&[base, base + 1, base + 2, base, base + 2, base + 3]);
-    }
-
-    Scene {
-        label: Some("Cube Scene".to_string()),
-
-        models: vec![Model {
-            label: Some("Cube".to_string()),
-            meshes: vec![Mesh {
-                label: Some("Cube".to_string()),
-                vertices,
-                indices,
-            }],
-            transform: Transform::IDENTITY,
-        }],
-
-        camera: Camera::default(),
     }
 }

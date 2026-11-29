@@ -90,16 +90,39 @@ fn visit_mesh(mesh: &gltf::Mesh, buffers: &[gltf::buffer::Data]) -> Vec<Mesh> {
         .map(|primitive| {
             assert_eq!(primitive.mode(), gltf::mesh::Mode::Triangles); // Only can draw triangles for now
 
-            let props = read_primitive(&primitive, buffers);
+            let mut props = read_primitive(&primitive, buffers);
 
             debug_assert_eq!(props.colors.len(), props.positions.len());
 
-            let vertices: Vec<Vertex> = props
-                .positions
-                .into_iter()
-                .zip(props.colors)
-                .map(|(position, color)| Vertex { position, color })
-                .collect();
+            let mut vertices = Vec::new();
+
+            if let Some(normals) = props.normals {
+                for (i, &normal) in normals.iter().enumerate().take(props.positions.len()) {
+                    vertices.push(Vertex {
+                        position: props.positions[i],
+                        color: props.colors[i],
+                        normal,
+                    });
+                }
+            } else {
+                for tri in props.indices.as_chunks::<3>().0 {
+                    let p0 = props.positions[tri[0] as usize];
+                    let p1 = props.positions[tri[1] as usize];
+                    let p2 = props.positions[tri[2] as usize];
+
+                    let normal = (p1 - p0).cross(p2 - p0).normalize_or(Vec3::Y);
+
+                    for &i in tri {
+                        vertices.push(Vertex {
+                            position: props.positions[i as usize],
+                            color: props.colors[i as usize],
+                            normal,
+                        });
+                    }
+                }
+
+                props.indices = (0..vertices.len() as u32).collect();
+            }
 
             Mesh {
                 label: mesh
@@ -126,8 +149,8 @@ fn read_primitive(
         .collect::<Vec<_>>();
 
     let indices = reader.read_indices().map_or_else(
-        || (0..positions.len() as u32).collect(),
-        |x| x.into_u32().collect(),
+        || (0..positions.len() as u32).collect::<Vec<_>>(),
+        |x| x.into_u32().collect::<Vec<_>>(),
     );
 
     let color = Vec4::from_array(
@@ -137,6 +160,10 @@ fn read_primitive(
             .base_color_factor(),
     )
     .truncate();
+
+    let normals = reader
+        .read_normals()
+        .map(|x| x.map(Vec3::from_array).collect());
 
     let colors = reader
         .read_colors(0)
@@ -150,6 +177,7 @@ fn read_primitive(
         positions,
         indices,
         colors,
+        normals,
     }
 }
 
@@ -157,4 +185,5 @@ struct PrimitiveVertexProperties {
     positions: Vec<Vec3>,
     indices: Vec<u32>,
     colors: Vec<Vec3>,
+    normals: Option<Vec<Vec3>>,
 }

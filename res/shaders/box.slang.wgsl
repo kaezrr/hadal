@@ -25,6 +25,7 @@ struct vertexInput_0
 {
     @location(0) position_1 : vec3<f32>,
     @location(1) color_1 : vec3<f32>,
+    @location(2) normal_0 : vec3<f32>,
 };
 
 @vertex

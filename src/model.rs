@@ -5,6 +5,7 @@ use glam::{Mat4, Quat, Vec3};
 pub struct Vertex {
     pub position: Vec3,
     pub color: Vec3,
+    pub normal: Vec3,
 }
 
 impl Vertex {
@@ -14,6 +15,7 @@ impl Vertex {
         attributes: &wgpu::vertex_attr_array![
             0 => Float32x3,
             1 => Float32x3,
+            2 => Float32x3,
         ],
     };
 }
