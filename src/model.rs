@@ -34,6 +34,22 @@ pub struct Camera {
     pub vertical_fov: f32,
 }
 
+impl Default for Camera {
+    fn default() -> Self {
+        Self {
+            transform: Transform {
+                position: Vec3::new(0.0, 0.0, 2.0),
+                rotation: Quat::IDENTITY,
+                scale: Vec3::ONE,
+            },
+            aspect_ratio: 960. / 640.,
+            z_far: 100.,
+            z_near: 1.,
+            vertical_fov: f32::to_radians(60.),
+        }
+    }
+}
+
 impl Camera {
     pub fn view_matrix(&self) -> Mat4 {
         glam::camera::rh::view::look_to_mat4(

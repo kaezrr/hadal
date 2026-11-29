@@ -38,7 +38,7 @@ impl Engine {
         let model_bindgroup_layout = GpuModel::create_bind_group_layout(&gpu.device);
         let scene_bindgroup_layout = GpuScene::create_bind_group_layout(&gpu.device);
 
-        let scene = build_cube_scene();
+        let scene = load_gltf("./res/models/Box.glb").unwrap()[0].clone();
 
         let render_scene = GpuScene::new(
             &scene,
@@ -190,8 +190,10 @@ impl Engine {
 
         let transform = &mut self.scene.models[0].transform;
 
-        transform.rotation *=
-            glam::Quat::from_axis_angle(Vec3::new(0.0, 1.0, 0.0), 0.5f32.to_radians()).normalize();
+        // transform.rotation *=
+        //     glam::Quat::from_axis_angle(Vec3::new(0.0, 0.0, 1.0), 0.5f32.to_radians()).normalize();
+
+        dbg!(&transform);
 
         self.render_scene.models[0].update_transform(&self.gpu.queue, transform);
 
@@ -303,16 +305,6 @@ pub fn build_cube_scene() -> Scene {
             transform: Transform::IDENTITY,
         }],
 
-        camera: Camera {
-            transform: Transform {
-                position: Vec3::new(0.0, 0.0, 2.0),
-                rotation: Quat::IDENTITY,
-                scale: Vec3::ONE,
-            },
-            aspect_ratio: 960. / 640.,
-            z_far: 100.,
-            z_near: 1.,
-            vertical_fov: f32::to_radians(60.),
-        },
+        camera: Camera::default(),
     }
 }

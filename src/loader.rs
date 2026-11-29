@@ -1,7 +1,7 @@
 use std::path::Path;
 
-use glam::{Mat4, Quat, Vec3, Vec4};
-use gltf::{Primitive, mesh::util::ReadColors};
+use glam::{Mat4, Vec3, Vec4};
+use gltf::{Primitive, camera::Projection, mesh::util::ReadColors};
 
 use crate::model::{Camera, Mesh, Model, Scene, Transform, Vertex};
 
@@ -12,20 +12,21 @@ pub fn load_gltf(path: impl AsRef<Path>) -> crate::Result<Vec<Scene>> {
         .scenes()
         .map(|scene| {
             let mut models = Vec::new();
+            let mut cameras = Vec::new();
 
             scene.nodes().for_each(|root_node| {
-                visit_node(&root_node, &mut models, &Mat4::IDENTITY, &buffers);
+                visit_node(
+                    &root_node,
+                    &mut models,
+                    &mut cameras,
+                    &Mat4::IDENTITY,
+                    &buffers,
+                );
             });
 
             Scene {
                 label: scene.name().map(String::from),
-                camera: Camera {
-                    transform: Transform::IDENTITY,
-                    aspect_ratio: 960. / 640.,
-                    z_far: 1.,
-                    z_near: 100.,
-                    vertical_fov: 75.,
-                },
+                camera: cameras.into_iter().next().unwrap_or_default(),
                 models,
             }
         })
@@ -35,6 +36,7 @@ pub fn load_gltf(path: impl AsRef<Path>) -> crate::Result<Vec<Scene>> {
 fn visit_node(
     node: &gltf::Node,
     models: &mut Vec<Model>,
+    cameras: &mut Vec<Camera>,
     parent_transform: &Mat4,
     buffers: &[gltf::buffer::Data],
 ) {
@@ -42,16 +44,45 @@ fn visit_node(
 
     if let Some(mesh) = node.mesh() {
         let meshes = visit_mesh(&mesh, buffers);
+
         models.push(Model {
             label: mesh.name().map(String::from),
             meshes,
             transform: Transform::from_matrix(matrix),
         });
+    } else if let Some(camera) = node.camera()
+        && let Some(x) = visit_camera(&camera, Transform::from_matrix(matrix))
+    {
+        cameras.push(x);
     }
 
     node.children().for_each(|child| {
-        visit_node(&child, models, &matrix, buffers);
+        visit_node(&child, models, cameras, &matrix, buffers);
     });
+}
+
+fn visit_camera(camera: &gltf::Camera, transform: Transform) -> Option<Camera> {
+    let Projection::Perspective(details) = camera.projection() else {
+        log::warn!("Ignoring unsupported orthographic camera in GLTF");
+        return None;
+    };
+
+    let mut camera = Camera {
+        transform,
+        vertical_fov: details.yfov(),
+        z_near: details.znear(),
+        ..Default::default()
+    };
+
+    if let Some(aspect_ratio) = details.aspect_ratio() {
+        camera.aspect_ratio = aspect_ratio;
+    }
+
+    if let Some(zfar) = details.zfar() {
+        camera.z_far = zfar;
+    }
+
+    Some(camera)
 }
 
 fn visit_mesh(mesh: &gltf::Mesh, buffers: &[gltf::buffer::Data]) -> Vec<Mesh> {
