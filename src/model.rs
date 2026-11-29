@@ -61,7 +61,7 @@ impl Default for Camera {
     fn default() -> Self {
         Self {
             transform: Transform {
-                position: Vec3::new(0.0, 0.0, 2.0),
+                position: Vec3::new(0.0, 0.0, 3.0),
                 rotation: Quat::IDENTITY,
                 scale: Vec3::ONE,
             },
