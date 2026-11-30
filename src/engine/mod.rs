@@ -64,7 +64,7 @@ impl Engine {
             .create_shader_module(wgpu::ShaderModuleDescriptor {
                 label: Some("shader_module"),
                 source: wgpu::ShaderSource::Wgsl(
-                    include_str!("../../res/shaders/shader.slang.wgsl").into(),
+                    include_str!("../../res/shaders/forward-renderer.slang.wgsl").into(),
                 ),
             });
 
