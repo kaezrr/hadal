@@ -77,10 +77,10 @@ impl ApplicationHandler for Application {
 
         log::info!("Window successfully created");
 
-        let scene = &load_gltf("./res/models/DamagedHelmet.glb").expect("load model")[0];
+        let scene = load_gltf("./res/models/DamagedHelmet.glb").expect("load model");
 
-        let engine =
-            Engine::new(window.clone(), scene, width, height).expect("failed to initialize engine");
+        let engine = Engine::new(window.clone(), &scene, width, height)
+            .expect("failed to initialize engine");
 
         let camera = CameraController::new(&scene.camera);
 
@@ -90,7 +90,7 @@ impl ApplicationHandler for Application {
             window,
             engine,
             camera,
-            scene: scene.clone(),
+            scene,
             last_frame: std::time::Instant::now(),
         });
     }
@@ -204,7 +204,7 @@ impl State {
         let delta = dt.as_secs_f32();
         let model = &mut self.scene.models[0].transform;
 
-        model.rotation *= Quat::from_rotation_z(f32::to_radians(10.) * delta).normalize();
+        model.rotation *= Quat::from_rotation_z(f32::to_radians(20.) * delta).normalize();
         self.camera.update(&mut self.scene.camera, dt);
     }
 }

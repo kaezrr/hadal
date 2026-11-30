@@ -1,7 +1,11 @@
-use glam::{Mat4, Vec3, Vec4};
-use wgpu::util::DeviceExt;
+use core::mem::size_of;
 
-use crate::model::{Camera, Light, Mesh, Model, Scene, Transform};
+use glam::{Mat4, Vec3, Vec4};
+use wgpu::{TexelCopyTextureInfo, TextureSampleType, TextureViewDescriptor, util::DeviceExt};
+
+use crate::model::{
+    Camera, Light, Material, MaterialId, MaterialProperties, Mesh, Model, Scene, Texture, Transform,
+};
 
 #[derive(Debug)]
 pub struct GpuScene {
@@ -9,6 +13,7 @@ pub struct GpuScene {
     pub camera_buffer: wgpu::Buffer,
     pub sun_buffer: wgpu::Buffer,
     pub bind_group: wgpu::BindGroup,
+    pub materials: Vec<GpuMaterial>,
 }
 
 impl GpuScene {
@@ -18,8 +23,11 @@ impl GpuScene {
     pub fn new(
         scene: &Scene,
         device: &wgpu::Device,
+        queue: &wgpu::Queue,
         layout: &wgpu::BindGroupLayout,
         model_layout: &wgpu::BindGroupLayout,
+        material_layout: &wgpu::BindGroupLayout,
+        fallback_texture: &GpuTexture,
     ) -> Self {
         let models = scene
             .models
@@ -54,17 +62,26 @@ impl GpuScene {
             ],
         });
 
+        let materials = scene
+            .materials
+            .iter()
+            .map(|material| {
+                GpuMaterial::new(device, queue, material, fallback_texture, material_layout)
+            })
+            .collect();
+
         Self {
             models,
             camera_buffer,
             sun_buffer,
             bind_group,
+            materials,
         }
     }
 
     pub fn create_bind_group_layout(device: &wgpu::Device) -> wgpu::BindGroupLayout {
         device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-            label: Some("GpuModel::bind_group_layout"),
+            label: Some("GpuScene::bind_group_layout"),
             entries: &[
                 wgpu::BindGroupLayoutEntry {
                     binding: Self::CAMERA_BINDING,
@@ -72,9 +89,7 @@ impl GpuScene {
                     ty: wgpu::BindingType::Buffer {
                         ty: wgpu::BufferBindingType::Uniform,
                         has_dynamic_offset: false,
-                        min_binding_size: wgpu::BufferSize::new(
-                            core::mem::size_of::<GpuCamera>() as u64
-                        ),
+                        min_binding_size: wgpu::BufferSize::new(size_of::<GpuCamera>() as u64),
                     },
                     count: None,
                 },
@@ -84,9 +99,7 @@ impl GpuScene {
                     ty: wgpu::BindingType::Buffer {
                         ty: wgpu::BufferBindingType::Uniform,
                         has_dynamic_offset: false,
-                        min_binding_size: wgpu::BufferSize::new(
-                            core::mem::size_of::<GpuLight>() as u64
-                        ),
+                        min_binding_size: wgpu::BufferSize::new(size_of::<GpuLight>() as u64),
                     },
                     count: None,
                 },
@@ -151,7 +164,7 @@ impl GpuModel {
                 ty: wgpu::BindingType::Buffer {
                     ty: wgpu::BufferBindingType::Uniform,
                     has_dynamic_offset: false,
-                    min_binding_size: wgpu::BufferSize::new(core::mem::size_of::<Mat4>() as u64),
+                    min_binding_size: wgpu::BufferSize::new(size_of::<Mat4>() as u64),
                 },
                 count: None,
             }],
@@ -172,6 +185,7 @@ pub struct GpuMesh {
     pub vertex_buffer: wgpu::Buffer,
     pub index_buffer: wgpu::Buffer,
     pub index_count: u32,
+    pub material_id: MaterialId,
 }
 
 impl GpuMesh {
@@ -192,6 +206,7 @@ impl GpuMesh {
             vertex_buffer,
             index_buffer,
             index_count: mesh.indices.len() as u32,
+            material_id: mesh.material_id,
         }
     }
 }
@@ -229,5 +244,204 @@ impl GpuCamera {
             world_position: camera.transform.position.to_homogeneous(),
             view_projection: camera.view_proj_matrix(),
         }
+    }
+}
+
+#[derive(Debug)]
+pub struct GpuMaterial {
+    pub properties_buffer: wgpu::Buffer,
+    pub bind_group: wgpu::BindGroup,
+}
+
+impl GpuMaterial {
+    const PROPERTIES_BINDING: u32 = 0;
+    const BASE_COLOR_TEXTURE_BINDING: u32 = 1;
+    const BASE_COLOR_SAMPLER_BINDING: u32 = 2;
+
+    pub fn new(
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        material: &Material,
+        fallback_texture: &GpuTexture,
+        layout: &wgpu::BindGroupLayout,
+    ) -> Self {
+        let properties_buffer = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+            label: material.label.as_deref(),
+            contents: bytemuck::bytes_of(&material.properties),
+            usage: wgpu::BufferUsages::UNIFORM,
+        });
+
+        let owned_base_color_texture = material
+            .base_color_texture
+            .as_ref()
+            .map(|x| GpuTexture::new(device, queue, x));
+
+        let base_color_texture = owned_base_color_texture
+            .as_ref()
+            .unwrap_or(fallback_texture);
+
+        let bind_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: material.label.as_deref(),
+            layout,
+            entries: &[
+                wgpu::BindGroupEntry {
+                    binding: Self::PROPERTIES_BINDING,
+                    resource: properties_buffer.as_entire_binding(),
+                },
+                wgpu::BindGroupEntry {
+                    binding: Self::BASE_COLOR_TEXTURE_BINDING,
+                    resource: wgpu::BindingResource::TextureView(&base_color_texture.view),
+                },
+                wgpu::BindGroupEntry {
+                    binding: Self::BASE_COLOR_SAMPLER_BINDING,
+                    resource: wgpu::BindingResource::Sampler(&base_color_texture.sampler),
+                },
+            ],
+        });
+
+        Self {
+            properties_buffer,
+            bind_group,
+        }
+    }
+
+    pub fn create_bind_group_layout(device: &wgpu::Device) -> wgpu::BindGroupLayout {
+        device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+            label: Some("GpuMaterial::bind_group_layout"),
+            entries: &[
+                wgpu::BindGroupLayoutEntry {
+                    binding: Self::PROPERTIES_BINDING,
+                    visibility: wgpu::ShaderStages::FRAGMENT,
+                    ty: wgpu::BindingType::Buffer {
+                        ty: wgpu::BufferBindingType::Uniform,
+                        has_dynamic_offset: false,
+                        min_binding_size: wgpu::BufferSize::new(
+                            size_of::<MaterialProperties>() as u64
+                        ),
+                    },
+                    count: None,
+                },
+                wgpu::BindGroupLayoutEntry {
+                    binding: Self::BASE_COLOR_TEXTURE_BINDING,
+                    visibility: wgpu::ShaderStages::FRAGMENT,
+                    ty: wgpu::BindingType::Texture {
+                        sample_type: TextureSampleType::Float { filterable: true },
+                        view_dimension: wgpu::TextureViewDimension::D2,
+                        multisampled: false,
+                    },
+                    count: None,
+                },
+                wgpu::BindGroupLayoutEntry {
+                    binding: Self::BASE_COLOR_SAMPLER_BINDING,
+                    visibility: wgpu::ShaderStages::FRAGMENT,
+                    ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
+                    count: None,
+                },
+            ],
+        })
+    }
+}
+
+#[derive(Debug)]
+pub struct GpuTexture {
+    view: wgpu::TextureView,
+    sampler: wgpu::Sampler,
+}
+
+impl GpuTexture {
+    pub fn new(device: &wgpu::Device, queue: &wgpu::Queue, texture: &Texture) -> Self {
+        let gpu_texture = device.create_texture(&wgpu::TextureDescriptor {
+            label: texture.label.as_deref(),
+            size: texture.size,
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: texture.format,
+            usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+            view_formats: &[],
+        });
+
+        queue.write_texture(
+            TexelCopyTextureInfo {
+                texture: &gpu_texture,
+                mip_level: 0,
+                origin: wgpu::Origin3d::ZERO,
+                aspect: wgpu::TextureAspect::All,
+            },
+            &texture.data,
+            wgpu::TexelCopyBufferLayout {
+                offset: 0,
+                bytes_per_row: texture
+                    .format
+                    .block_copy_size(None)
+                    .map(|x| x * texture.size.width),
+                rows_per_image: Some(texture.size.height),
+            },
+            texture.size,
+        );
+
+        let view = gpu_texture.create_view(&TextureViewDescriptor::default());
+
+        let sampler = device.create_sampler(&wgpu::SamplerDescriptor {
+            address_mode_u: texture.sampler.address_mode_u,
+            address_mode_v: texture.sampler.address_mode_v,
+            mag_filter: texture.sampler.mag_filter,
+            min_filter: texture.sampler.min_filter,
+            mipmap_filter: texture.sampler.mipmap_filter,
+            ..Default::default()
+        });
+
+        Self { view, sampler }
+    }
+
+    pub fn from_pixel(
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        rgba: [u8; 4],
+        is_srgb: bool,
+    ) -> Self {
+        let size = wgpu::Extent3d {
+            width: 1,
+            height: 1,
+            depth_or_array_layers: 1,
+        };
+
+        let format = if is_srgb {
+            wgpu::TextureFormat::Rgba8UnormSrgb
+        } else {
+            wgpu::TextureFormat::Rgba8Unorm
+        };
+
+        let gpu_texture = device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("GpuTexture::from_pixel"),
+            size,
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format,
+            usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+            view_formats: &[],
+        });
+
+        queue.write_texture(
+            TexelCopyTextureInfo {
+                texture: &gpu_texture,
+                mip_level: 0,
+                origin: wgpu::Origin3d::ZERO,
+                aspect: wgpu::TextureAspect::All,
+            },
+            &rgba,
+            wgpu::TexelCopyBufferLayout {
+                offset: 0,
+                bytes_per_row: Some(4),
+                rows_per_image: Some(1),
+            },
+            size,
+        );
+
+        let view = gpu_texture.create_view(&TextureViewDescriptor::default());
+        let sampler = device.create_sampler(&wgpu::SamplerDescriptor::default());
+
+        Self { view, sampler }
     }
 }

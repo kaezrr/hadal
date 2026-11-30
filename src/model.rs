@@ -1,10 +1,14 @@
-use glam::{Mat4, Quat, Vec3};
+use std::ops::{Index, IndexMut};
+
+use glam::{Mat4, Quat, Vec2, Vec3, Vec4};
+use gltf::texture::WrappingMode;
 
 #[repr(C)]
 #[derive(Debug, Clone, Copy, bytemuck::NoUninit)]
 pub struct Vertex {
     pub position: Vec3,
     pub color: Vec3,
+    pub texture_uv: Vec2,
     pub normal: Vec3,
 }
 
@@ -15,7 +19,8 @@ impl Vertex {
         attributes: &wgpu::vertex_attr_array![
             0 => Float32x3,
             1 => Float32x3,
-            2 => Float32x3,
+            2 => Float32x2,
+            3 => Float32x3,
         ],
     };
 }
@@ -46,6 +51,7 @@ pub struct Scene {
     pub models: Vec<Model>,
     pub camera: Camera,
     pub sun: Light,
+    pub materials: Vec<Material>,
 }
 
 #[derive(Debug, Clone)]
@@ -77,8 +83,8 @@ impl Camera {
     pub fn view_matrix(&self) -> Mat4 {
         glam::camera::rh::view::look_to_mat4(
             self.transform.position,
-            self.transform.rotation * Vec3::NEG_Z,
-            self.transform.rotation * Vec3::Y,
+            self.transform.rotation * Vec3::NEG_Z, // Forward
+            self.transform.rotation * Vec3::Y,     // Up
         )
     }
 
@@ -108,6 +114,23 @@ pub struct Mesh {
     pub label: Option<String>,
     pub vertices: Vec<Vertex>,
     pub indices: Vec<u32>,
+    pub material_id: MaterialId,
+}
+
+#[repr(transparent)]
+#[derive(Debug, Clone, Copy)]
+pub struct MaterialId(u32);
+
+impl MaterialId {
+    pub const DEFAULT: Self = Self(0);
+
+    pub const fn from(id: usize) -> Self {
+        Self(id as u32)
+    }
+
+    pub const fn get(self) -> usize {
+        self.0 as usize
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -135,6 +158,108 @@ impl Transform {
             position,
             rotation,
             scale,
+        }
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct Material {
+    pub label: Option<String>,
+    pub properties: MaterialProperties,
+    pub base_color_texture: Option<Texture>,
+}
+
+impl Material {
+    pub const DEFAULT: Self = Self {
+        label: None,
+        properties: MaterialProperties::DEFAULT,
+        base_color_texture: None,
+    };
+}
+
+#[repr(C)]
+#[derive(Debug, Clone, Copy, bytemuck::NoUninit)]
+pub struct MaterialProperties {
+    pub base_color_factor: Vec4,
+}
+
+impl MaterialProperties {
+    pub const DEFAULT: Self = Self {
+        base_color_factor: Vec4::ONE,
+    };
+}
+
+#[derive(Debug, Clone)]
+pub struct Texture {
+    pub label: Option<String>,
+    pub data: Vec<u8>,
+    pub size: wgpu::Extent3d,
+    pub format: wgpu::TextureFormat,
+    pub sampler: Sampler,
+}
+
+#[derive(Debug, Clone)]
+pub struct Sampler {
+    pub mag_filter: wgpu::FilterMode,
+    pub min_filter: wgpu::FilterMode,
+    pub mipmap_filter: wgpu::MipmapFilterMode,
+    pub address_mode_u: wgpu::AddressMode,
+    pub address_mode_v: wgpu::AddressMode,
+}
+
+impl<'a> From<gltf::texture::Sampler<'a>> for Sampler {
+    fn from(value: gltf::texture::Sampler<'a>) -> Self {
+        let mag_filter = value
+            .mag_filter()
+            .map_or(wgpu::FilterMode::Linear, |x| match x {
+                gltf::texture::MagFilter::Nearest => wgpu::FilterMode::Nearest,
+                gltf::texture::MagFilter::Linear => wgpu::FilterMode::Linear,
+            });
+
+        let min_filter = value
+            .min_filter()
+            .map_or(wgpu::FilterMode::Linear, |x| match x {
+                gltf::texture::MinFilter::Nearest
+                | gltf::texture::MinFilter::NearestMipmapNearest
+                | gltf::texture::MinFilter::NearestMipmapLinear => wgpu::FilterMode::Nearest,
+                gltf::texture::MinFilter::Linear
+                | gltf::texture::MinFilter::LinearMipmapNearest
+                | gltf::texture::MinFilter::LinearMipmapLinear => wgpu::FilterMode::Linear,
+            });
+
+        let mipmap_filter = value
+            .min_filter()
+            .and_then(|x| match x {
+                gltf::texture::MinFilter::NearestMipmapNearest
+                | gltf::texture::MinFilter::LinearMipmapNearest => {
+                    Some(wgpu::MipmapFilterMode::Nearest)
+                }
+                gltf::texture::MinFilter::NearestMipmapLinear
+                | gltf::texture::MinFilter::LinearMipmapLinear => {
+                    Some(wgpu::MipmapFilterMode::Linear)
+                }
+                _ => None,
+            })
+            .unwrap_or(wgpu::MipmapFilterMode::Nearest);
+
+        let address_mode_u = match value.wrap_s() {
+            WrappingMode::ClampToEdge => wgpu::AddressMode::ClampToEdge,
+            WrappingMode::MirroredRepeat => wgpu::AddressMode::MirrorRepeat,
+            WrappingMode::Repeat => wgpu::AddressMode::Repeat,
+        };
+
+        let address_mode_v = match value.wrap_t() {
+            WrappingMode::ClampToEdge => wgpu::AddressMode::ClampToEdge,
+            WrappingMode::MirroredRepeat => wgpu::AddressMode::MirrorRepeat,
+            WrappingMode::Repeat => wgpu::AddressMode::Repeat,
+        };
+
+        Self {
+            mag_filter,
+            min_filter,
+            mipmap_filter,
+            address_mode_u,
+            address_mode_v,
         }
     }
 }

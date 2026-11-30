@@ -3,7 +3,7 @@ mod model;
 
 use crate::{
     Result,
-    engine::model::{GpuModel, GpuScene},
+    engine::model::{GpuMaterial, GpuModel, GpuScene, GpuTexture},
     model::{Scene, Vertex},
 };
 
@@ -19,9 +19,6 @@ pub struct Engine {
     gpu: gpu::GpuContext,
     render_pipeline: wgpu::RenderPipeline,
 
-    model_bindgroup_layout: wgpu::BindGroupLayout,
-    scene_bindgroup_layout: wgpu::BindGroupLayout,
-
     depth_buffer: DepthBuffer,
     scene: GpuScene,
 }
@@ -35,12 +32,19 @@ impl Engine {
 
         let model_bindgroup_layout = GpuModel::create_bind_group_layout(&gpu.device);
         let scene_bindgroup_layout = GpuScene::create_bind_group_layout(&gpu.device);
+        let material_bindgroup_layout = GpuMaterial::create_bind_group_layout(&gpu.device);
+
+        let base_color_fallback_texture =
+            GpuTexture::from_pixel(&gpu.device, &gpu.queue, [255, 255, 255, 255], true);
 
         let render_scene = GpuScene::new(
             scene,
             &gpu.device,
+            &gpu.queue,
             &scene_bindgroup_layout,
             &model_bindgroup_layout,
+            &material_bindgroup_layout,
+            &base_color_fallback_texture,
         );
 
         let render_pipeline_layout =
@@ -50,6 +54,7 @@ impl Engine {
                     bind_group_layouts: &[
                         Some(&scene_bindgroup_layout),
                         Some(&model_bindgroup_layout),
+                        Some(&material_bindgroup_layout),
                     ],
                     immediate_size: 0,
                 });
@@ -116,9 +121,6 @@ impl Engine {
             gpu,
             render_pipeline,
 
-            model_bindgroup_layout,
-            scene_bindgroup_layout,
-
             depth_buffer,
             scene: render_scene,
         })
@@ -175,8 +177,12 @@ impl Engine {
             render_pass.set_bind_group(1, &model.bind_group, &[]);
 
             for mesh in &model.meshes {
+                let material = &self.scene.materials[mesh.material_id.get()];
+                render_pass.set_bind_group(2, &material.bind_group, &[]);
+
                 render_pass.set_vertex_buffer(0, mesh.vertex_buffer.slice(..));
                 render_pass.set_index_buffer(mesh.index_buffer.slice(..), IndexFormat::Uint32);
+
                 render_pass.draw_indexed(0..mesh.index_count, 0, 0..1);
             }
         }

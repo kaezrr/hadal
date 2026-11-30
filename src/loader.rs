@@ -1,15 +1,64 @@
 use std::path::Path;
 
-use glam::{Mat4, Vec3, Vec4};
-use gltf::{Primitive, camera::Projection, mesh::util::ReadColors};
+use glam::{Mat4, Vec2, Vec3, Vec4};
+use gltf::{
+    Primitive,
+    camera::Projection,
+    image::Format,
+    mesh::util::{ReadColors, ReadTexCoords},
+};
+use wgpu::TextureFormat;
 
-use crate::model::{Camera, Light, Mesh, Model, Scene, Transform, Vertex};
+use crate::model::{
+    Camera, Light, Material, MaterialId, MaterialProperties, Mesh, Model, Scene, Texture,
+    Transform, Vertex,
+};
 
-pub fn load_gltf(path: impl AsRef<Path>) -> crate::Result<Vec<Scene>> {
-    let (document, buffers, _images) = gltf::import(path)?;
+pub fn load_gltf(path: impl AsRef<Path>) -> crate::Result<Scene> {
+    let (document, buffers, images) = gltf::import(path)?;
 
-    Ok(document
-        .scenes()
+    let mut materials = Vec::with_capacity(document.materials().len() + 1);
+    // Insert default fallback material for meshes with no material
+    materials.push(Material::DEFAULT);
+
+    for material in document.materials() {
+        let pbr = material.pbr_metallic_roughness();
+
+        let base_color_factor = Vec4::from_array(pbr.base_color_factor());
+        let base_color_texture = pbr.base_color_texture().and_then(|texture| {
+            if texture.tex_coord() != 0 {
+                log::warn!("Non TEXCOORD0 texture detected!");
+                return None;
+            }
+
+            let texture = texture.texture();
+            let sampler = texture.sampler().into();
+            let data = images[texture.source().index()].clone();
+            let (pixels, format) = format_gltf_data_to_wgpu(data.pixels, data.format, true);
+
+            Some(Texture {
+                label: texture.name().map(String::from),
+                data: pixels,
+                size: wgpu::Extent3d {
+                    width: data.width,
+                    height: data.height,
+                    depth_or_array_layers: 1,
+                },
+                format,
+                sampler,
+            })
+        });
+
+        materials.push(Material {
+            label: material.name().map(String::from),
+            base_color_texture,
+            properties: MaterialProperties { base_color_factor },
+        });
+    }
+
+    let scene = document
+        .default_scene()
+        .or_else(|| document.scenes().next())
         .map(|scene| {
             let mut models = Vec::new();
             let mut cameras = Vec::new();
@@ -29,9 +78,12 @@ pub fn load_gltf(path: impl AsRef<Path>) -> crate::Result<Vec<Scene>> {
                 camera: cameras.into_iter().next().unwrap_or_default(),
                 sun: Light::SUN,
                 models,
+                materials,
             }
         })
-        .collect())
+        .expect("GLTF must have atleast 1 scene.");
+
+    Ok(scene)
 }
 
 fn visit_node(
@@ -103,6 +155,7 @@ fn visit_mesh(mesh: &gltf::Mesh, buffers: &[gltf::buffer::Data]) -> Vec<Mesh> {
                         position: props.positions[i],
                         color: props.colors[i],
                         normal,
+                        texture_uv: props.texture_uvs[i],
                     });
                 }
             } else {
@@ -118,6 +171,7 @@ fn visit_mesh(mesh: &gltf::Mesh, buffers: &[gltf::buffer::Data]) -> Vec<Mesh> {
                             position: props.positions[i as usize],
                             color: props.colors[i as usize],
                             normal,
+                            texture_uv: props.texture_uvs[i as usize],
                         });
                     }
                 }
@@ -125,12 +179,20 @@ fn visit_mesh(mesh: &gltf::Mesh, buffers: &[gltf::buffer::Data]) -> Vec<Mesh> {
                 props.indices = (0..vertices.len() as u32).collect();
             }
 
+            let label = mesh
+                .name()
+                .map(|x| format!("{x}-primitive-{}", primitive.index()));
+
+            let material = primitive
+                .material()
+                .index()
+                .map_or(MaterialId::DEFAULT, |i| MaterialId::from(i + 1));
+
             Mesh {
-                label: mesh
-                    .name()
-                    .map(|x| format!("{x}-primitive-{}", primitive.index())),
+                label,
                 vertices,
                 indices: props.indices,
+                material_id: material,
             }
         })
         .collect()
@@ -174,11 +236,20 @@ fn read_primitive(
             |x| x.map(Vec3::from_array).collect(),
         );
 
+    let texture_uvs = reader
+        .read_tex_coords(0)
+        .map(ReadTexCoords::into_f32)
+        .map_or_else(
+            || vec![Vec2::ZERO; positions.len()],
+            |x| x.map(Vec2::from_array).collect(),
+        );
+
     PrimitiveVertexProperties {
         positions,
         indices,
         colors,
         normals,
+        texture_uvs,
     }
 }
 
@@ -187,4 +258,71 @@ struct PrimitiveVertexProperties {
     indices: Vec<u32>,
     colors: Vec<Vec3>,
     normals: Option<Vec<Vec3>>,
+    texture_uvs: Vec<Vec2>,
+}
+
+/// Convert GLTF image data to appropriate wgpu texture data with padding along with the equivalent wgpu format
+fn format_gltf_data_to_wgpu(
+    data: Vec<u8>,
+    format: Format,
+    is_srgb: bool,
+) -> (Vec<u8>, TextureFormat) {
+    let mut wgpu_texture_format = match format {
+        Format::R8 => TextureFormat::R8Unorm,
+        Format::R8G8 => TextureFormat::Rg8Unorm,
+        Format::R8G8B8 | Format::R8G8B8A8 => TextureFormat::Rgba8Unorm,
+        Format::R16 => TextureFormat::R16Unorm,
+        Format::R16G16 => TextureFormat::Rg16Unorm,
+        Format::R16G16B16 | Format::R16G16B16A16 => TextureFormat::Rgba16Unorm,
+        Format::R32G32B32FLOAT | Format::R32G32B32A32FLOAT => TextureFormat::Rgba32Float,
+    };
+
+    if is_srgb {
+        wgpu_texture_format = wgpu_texture_format.add_srgb_suffix();
+    }
+
+    let pixels = match format {
+        // This is a special case where the texture is a single channel grayscale image and the red
+        // channel needs to be repeated in green and blue as well with opaque padding
+        Format::R8 if is_srgb => {
+            wgpu_texture_format = TextureFormat::Rgba8UnormSrgb;
+            let mut pixels = Vec::with_capacity(data.len() * 4);
+            for bytes in data {
+                pixels.extend_from_slice(&[bytes; 3]);
+                pixels.push(0xFF);
+            }
+            pixels
+        }
+
+        Format::R8G8B8 => {
+            let mut pixels = Vec::with_capacity((data.len() / 3) * 4);
+            for bytes in data.as_chunks::<3>().0 {
+                pixels.extend_from_slice(bytes);
+                pixels.push(0xFF);
+            }
+            pixels
+        }
+
+        Format::R16G16B16 => {
+            let mut pixels = Vec::with_capacity((data.len() / 3) * 4);
+            for bytes in data.as_chunks::<6>().0 {
+                pixels.extend_from_slice(bytes);
+                pixels.extend_from_slice(&[0xFF; 2]);
+            }
+            pixels
+        }
+
+        Format::R32G32B32FLOAT => {
+            let mut pixels = Vec::with_capacity((data.len() / 3) * 4);
+            for bytes in data.as_chunks::<12>().0 {
+                pixels.extend_from_slice(bytes);
+                pixels.extend_from_slice(&1.0f32.to_ne_bytes());
+            }
+            pixels
+        }
+
+        _ => data,
+    };
+
+    (pixels, wgpu_texture_format)
 }
