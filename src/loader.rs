@@ -10,8 +10,8 @@ use gltf::{
 use wgpu::TextureFormat;
 
 use crate::model::{
-    Camera, Light, Material, MaterialId, MaterialProperties, Mesh, Model, Scene, Texture,
-    Transform, Vertex,
+    Camera, Environment, Light, Material, MaterialId, MaterialProperties, Mesh, Model, Scene,
+    Texture, Transform, Vertex,
 };
 
 pub fn load_gltf(path: impl AsRef<Path>) -> crate::Result<Scene> {
@@ -75,8 +75,10 @@ pub fn load_gltf(path: impl AsRef<Path>) -> crate::Result<Scene> {
 
             Scene {
                 label: scene.name().map(String::from),
-                camera: cameras.into_iter().next().unwrap_or_default(),
-                sun: Light::SUN,
+                environment: Environment {
+                    camera: cameras.into_iter().next().unwrap_or_default(),
+                    sun: Light::SUN,
+                },
                 models,
                 materials,
             }

@@ -1,5 +1,3 @@
-use std::ops::{Index, IndexMut};
-
 use glam::{Mat4, Quat, Vec2, Vec3, Vec4};
 use gltf::texture::WrappingMode;
 
@@ -49,9 +47,14 @@ impl Light {
 pub struct Scene {
     pub label: Option<String>,
     pub models: Vec<Model>,
+    pub environment: Environment,
+    pub materials: Vec<Material>,
+}
+
+#[derive(Debug, Clone)]
+pub struct Environment {
     pub camera: Camera,
     pub sun: Light,
-    pub materials: Vec<Material>,
 }
 
 #[derive(Debug, Clone)]

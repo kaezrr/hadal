@@ -64,7 +64,7 @@ impl Engine {
             .create_shader_module(wgpu::ShaderModuleDescriptor {
                 label: Some("shader_module"),
                 source: wgpu::ShaderSource::Wgsl(
-                    include_str!("../../res/shaders/box.slang.wgsl").into(),
+                    include_str!("../../res/shaders/shader.slang.wgsl").into(),
                 ),
             });
 
@@ -206,7 +206,8 @@ impl Engine {
         }
 
         // Update the camera
-        self.scene.update_camera(&self.gpu.queue, &scene.camera);
+        let camera = &scene.environment.camera;
+        self.scene.update_camera(&self.gpu.queue, camera);
     }
 
     pub fn resize_surface(&mut self, width: NonZeroU32, height: NonZeroU32) {

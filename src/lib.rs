@@ -82,7 +82,7 @@ impl ApplicationHandler for Application {
         let engine = Engine::new(window.clone(), &scene, width, height)
             .expect("failed to initialize engine");
 
-        let camera = CameraController::new(&scene.camera);
+        let camera = CameraController::new(&scene.environment.camera);
 
         log::info!("Engine successfully initialized");
 
@@ -195,7 +195,7 @@ impl State {
     }
 
     fn resize_surface(&mut self, width: NonZeroU32, height: NonZeroU32) {
-        let camera = &mut self.scene.camera;
+        let camera = &mut self.scene.environment.camera;
         camera.aspect_ratio = width.get() as f32 / height.get() as f32;
         self.engine.resize_surface(width, height);
     }
@@ -205,7 +205,7 @@ impl State {
         let model = &mut self.scene.models[0].transform;
 
         model.rotation *= Quat::from_rotation_z(f32::to_radians(20.) * delta).normalize();
-        self.camera.update(&mut self.scene.camera, dt);
+        self.camera.update(&mut self.scene.environment.camera, dt);
     }
 }
 
