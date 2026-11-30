@@ -76,7 +76,7 @@ impl Default for Camera {
             },
             aspect_ratio: 960. / 640.,
             z_far: 100.,
-            z_near: 1.,
+            z_near: 0.1,
             vertical_fov: f32::to_radians(60.),
         }
     }
