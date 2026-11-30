@@ -1,6 +1,6 @@
 use core::mem::size_of;
 
-use glam::{Mat4, Vec3, Vec4};
+use glam::{Mat3, Mat4, Vec3, Vec4};
 use wgpu::{TexelCopyTextureInfo, TextureSampleType, TextureViewDescriptor, util::DeviceExt};
 
 use crate::model::{
@@ -109,12 +109,12 @@ impl GpuEnvironment {
 #[derive(Debug)]
 pub struct GpuModel {
     pub meshes: Vec<GpuMesh>,
-    pub transform_buffer: wgpu::Buffer,
+    pub uniform_buffer: wgpu::Buffer,
     pub bind_group: wgpu::BindGroup,
 }
 
 impl GpuModel {
-    const TRANSFORM_BINDING: u32 = 0;
+    const UNIFORM_BINDING: u32 = 0;
 
     pub fn new(model: &Model, device: &wgpu::Device, layout: &wgpu::BindGroupLayout) -> Self {
         let meshes = model
@@ -123,9 +123,9 @@ impl GpuModel {
             .map(|mesh| GpuMesh::new(mesh, device))
             .collect();
 
-        let transform_buffer = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+        let uniform_buffer = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
             label: model.label.as_deref(),
-            contents: bytemuck::bytes_of(&model.transform.matrix()),
+            contents: bytemuck::bytes_of(&ModelUniform::new(&model.transform)),
             usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
         });
 
@@ -133,14 +133,14 @@ impl GpuModel {
             label: model.label.as_deref(),
             layout,
             entries: &[wgpu::BindGroupEntry {
-                binding: Self::TRANSFORM_BINDING,
-                resource: transform_buffer.as_entire_binding(),
+                binding: Self::UNIFORM_BINDING,
+                resource: uniform_buffer.as_entire_binding(),
             }],
         });
 
         Self {
             meshes,
-            transform_buffer,
+            uniform_buffer,
             bind_group,
         }
     }
@@ -149,12 +149,12 @@ impl GpuModel {
         device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("GpuModel::bind_group_layout"),
             entries: &[wgpu::BindGroupLayoutEntry {
-                binding: Self::TRANSFORM_BINDING,
+                binding: Self::UNIFORM_BINDING,
                 visibility: wgpu::ShaderStages::VERTEX,
                 ty: wgpu::BindingType::Buffer {
                     ty: wgpu::BufferBindingType::Uniform,
                     has_dynamic_offset: false,
-                    min_binding_size: wgpu::BufferSize::new(size_of::<Mat4>() as u64),
+                    min_binding_size: wgpu::BufferSize::new(size_of::<ModelUniform>() as u64),
                 },
                 count: None,
             }],
@@ -163,10 +163,26 @@ impl GpuModel {
 
     pub fn update_transform(&self, queue: &wgpu::Queue, transform: &Transform) {
         queue.write_buffer(
-            &self.transform_buffer,
+            &self.uniform_buffer,
             0,
-            bytemuck::bytes_of(&transform.matrix()),
+            bytemuck::bytes_of(&ModelUniform::new(transform)),
         );
+    }
+}
+
+#[repr(C)]
+#[derive(Debug, Clone, Copy, bytemuck::NoUninit)]
+struct ModelUniform {
+    transform: Mat4,
+    normal: Mat4,
+}
+
+impl ModelUniform {
+    fn new(model_transform: &Transform) -> Self {
+        let transform = model_transform.matrix();
+        let normal = Mat4::from_mat3(Mat3::from_mat4(transform).inverse().transpose());
+
+        Self { transform, normal }
     }
 }
 

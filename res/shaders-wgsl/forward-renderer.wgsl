@@ -6,6 +6,7 @@ struct _MatrixStorage_float4x4_ColMajorstd140_0
 struct Model_std140_0
 {
     @align(16) transform_0 : _MatrixStorage_float4x4_ColMajorstd140_0,
+    @align(16) normal_0 : _MatrixStorage_float4x4_ColMajorstd140_0,
 };
 
 @binding(0) @group(1) var<uniform> model_0 : Model_std140_0;
@@ -46,8 +47,8 @@ fn Model_to_world_position_0( this_0 : ptr<function, Model_std140_0>,  local_pos
 
 fn Model_to_world_normal_0( this_1 : ptr<function, Model_std140_0>,  local_normal_0 : vec3<f32>) -> vec3<f32>
 {
-    var _S1 : mat4x4<f32> = mat4x4<f32>((*this_1).transform_0.data_0[i32(0)][i32(0)], (*this_1).transform_0.data_0[i32(1)][i32(0)], (*this_1).transform_0.data_0[i32(2)][i32(0)], (*this_1).transform_0.data_0[i32(3)][i32(0)], (*this_1).transform_0.data_0[i32(0)][i32(1)], (*this_1).transform_0.data_0[i32(1)][i32(1)], (*this_1).transform_0.data_0[i32(2)][i32(1)], (*this_1).transform_0.data_0[i32(3)][i32(1)], (*this_1).transform_0.data_0[i32(0)][i32(2)], (*this_1).transform_0.data_0[i32(1)][i32(2)], (*this_1).transform_0.data_0[i32(2)][i32(2)], (*this_1).transform_0.data_0[i32(3)][i32(2)], (*this_1).transform_0.data_0[i32(0)][i32(3)], (*this_1).transform_0.data_0[i32(1)][i32(3)], (*this_1).transform_0.data_0[i32(2)][i32(3)], (*this_1).transform_0.data_0[i32(3)][i32(3)]);
-    return (((local_normal_0) * (mat3x3<f32>(_S1[i32(0)].xyz, _S1[i32(1)].xyz, _S1[i32(2)].xyz))));
+    var _S1 : mat4x4<f32> = mat4x4<f32>((*this_1).normal_0.data_0[i32(0)][i32(0)], (*this_1).normal_0.data_0[i32(1)][i32(0)], (*this_1).normal_0.data_0[i32(2)][i32(0)], (*this_1).normal_0.data_0[i32(3)][i32(0)], (*this_1).normal_0.data_0[i32(0)][i32(1)], (*this_1).normal_0.data_0[i32(1)][i32(1)], (*this_1).normal_0.data_0[i32(2)][i32(1)], (*this_1).normal_0.data_0[i32(3)][i32(1)], (*this_1).normal_0.data_0[i32(0)][i32(2)], (*this_1).normal_0.data_0[i32(1)][i32(2)], (*this_1).normal_0.data_0[i32(2)][i32(2)], (*this_1).normal_0.data_0[i32(3)][i32(2)], (*this_1).normal_0.data_0[i32(0)][i32(3)], (*this_1).normal_0.data_0[i32(1)][i32(3)], (*this_1).normal_0.data_0[i32(2)][i32(3)], (*this_1).normal_0.data_0[i32(3)][i32(3)]);
+    return normalize((((local_normal_0) * (mat3x3<f32>(_S1[i32(0)].xyz, _S1[i32(1)].xyz, _S1[i32(2)].xyz)))));
 }
 
 fn Camera_world_to_clip_0( this_2 : ptr<function, Camera_std140_0>,  world_pos_0 : vec3<f32>) -> vec4<f32>
@@ -69,7 +70,7 @@ struct vertexInput_0
     @location(0) position_1 : vec3<f32>,
     @location(1) color_2 : vec3<f32>,
     @location(2) texture_uv_1 : vec2<f32>,
-    @location(3) normal_0 : vec3<f32>,
+    @location(3) normal_1 : vec3<f32>,
 };
 
 @vertex
@@ -77,7 +78,7 @@ fn vs_main( _S2 : vertexInput_0) -> VertexOutput_0
 {
     var _S3 : Model_std140_0 = model_0;
     var _S4 : vec3<f32> = Model_to_world_position_0(&(_S3), _S2.position_1);
-    var _S5 : vec3<f32> = Model_to_world_normal_0(&(_S3), _S2.normal_0);
+    var _S5 : vec3<f32> = Model_to_world_normal_0(&(_S3), _S2.normal_1);
     var output_0 : VertexOutput_0;
     var _S6 : Camera_std140_0 = env_0.camera_0;
     var _S7 : vec4<f32> = Camera_world_to_clip_0(&(_S6), _S4);
