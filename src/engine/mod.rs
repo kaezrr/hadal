@@ -251,8 +251,18 @@ pub struct FallbackTextures {
 impl FallbackTextures {
     pub fn new(device: &wgpu::Device, queue: &wgpu::Queue) -> Self {
         Self {
-            base_color: GpuTexture::from_pixel(device, queue, [255; 4], true),
-            normal: GpuTexture::from_pixel(device, queue, [128, 128, 255, 255], false),
+            base_color: GpuTexture::from_pixel(
+                device,
+                queue,
+                [255; 4],
+                wgpu::TextureFormat::Rgba8UnormSrgb,
+            ),
+            normal: GpuTexture::from_pixel(
+                device,
+                queue,
+                [128, 128, 255, 255],
+                wgpu::TextureFormat::Rgba8Unorm,
+            ),
         }
     }
 }

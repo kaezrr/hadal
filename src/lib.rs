@@ -39,6 +39,12 @@ pub enum Error {
 
     #[error("Dimension Error: Window size cannot be zero")]
     ZeroSizedWindow,
+
+    #[error("Unimplemented feature: {0}")]
+    Unimplemented(&'static str),
+
+    #[error("No scenes to render")]
+    NoScenes,
 }
 
 type Result<T> = core::result::Result<T, Error>;
@@ -81,8 +87,7 @@ impl ApplicationHandler for Application {
         log::info!("Window successfully created");
 
         let scene = load_gltf("./res/models/NormalTangentMirrorTest.glb")
-            .expect("File must exist and follow GLTF spec")
-            .expect("GLTF must have atleast 1 scene");
+            .expect("File must exist, follow GLTF spec and have atleast 1 scene");
 
         let engine = Engine::new(window.clone(), &scene, width, height)
             .expect("failed to initialize engine");

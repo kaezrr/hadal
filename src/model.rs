@@ -133,6 +133,10 @@ impl MaterialId {
         Self(id as u32)
     }
 
+    pub fn from_gltf(id: Option<usize>) -> Self {
+        id.map_or(Self::DEFAULT, |i| Self::from(i + 1))
+    }
+
     pub const fn get(self) -> usize {
         self.0 as usize
     }

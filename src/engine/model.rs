@@ -443,18 +443,12 @@ impl GpuTexture {
         device: &wgpu::Device,
         queue: &wgpu::Queue,
         rgba: [u8; 4],
-        is_srgb: bool,
+        format: wgpu::TextureFormat,
     ) -> Self {
         let size = wgpu::Extent3d {
             width: 1,
             height: 1,
             depth_or_array_layers: 1,
-        };
-
-        let format = if is_srgb {
-            wgpu::TextureFormat::Rgba8UnormSrgb
-        } else {
-            wgpu::TextureFormat::Rgba8Unorm
         };
 
         let gpu_texture = device.create_texture(&wgpu::TextureDescriptor {
