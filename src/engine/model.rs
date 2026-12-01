@@ -3,9 +3,12 @@ use core::mem::size_of;
 use glam::{Mat3, Mat4, Vec3, Vec4};
 use wgpu::{TexelCopyTextureInfo, TextureSampleType, TextureViewDescriptor, util::DeviceExt};
 
-use crate::model::{
-    Camera, Environment, Light, Material, MaterialId, MaterialProperties, Mesh, Model, Scene,
-    Texture, Transform,
+use crate::{
+    engine::FallbackTextures,
+    model::{
+        Camera, Environment, Light, Material, MaterialId, MaterialProperties, Mesh, Model, Scene,
+        Texture, Transform,
+    },
 };
 
 #[derive(Debug)]
@@ -26,7 +29,7 @@ impl GpuScene {
         layout: &wgpu::BindGroupLayout,
         model_layout: &wgpu::BindGroupLayout,
         material_layout: &wgpu::BindGroupLayout,
-        fallback_texture: &GpuTexture,
+        fallback_textures: &FallbackTextures,
     ) -> Self {
         let models = scene
             .models
@@ -53,7 +56,7 @@ impl GpuScene {
             .materials
             .iter()
             .map(|material| {
-                GpuMaterial::new(device, queue, material, fallback_texture, material_layout)
+                GpuMaterial::new(device, queue, material, fallback_textures, material_layout)
             })
             .collect();
 
@@ -264,12 +267,14 @@ impl GpuMaterial {
     const PROPERTIES_BINDING: u32 = 0;
     const BASE_COLOR_TEXTURE_BINDING: u32 = 1;
     const BASE_COLOR_SAMPLER_BINDING: u32 = 2;
+    const NORMAL_TEXTURE_BINDING: u32 = 3;
+    const NORMAL_SAMPLER_BINDING: u32 = 4;
 
     pub fn new(
         device: &wgpu::Device,
         queue: &wgpu::Queue,
         material: &Material,
-        fallback_texture: &GpuTexture,
+        fallback_textures: &FallbackTextures,
         layout: &wgpu::BindGroupLayout,
     ) -> Self {
         let properties_buffer = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
@@ -285,7 +290,16 @@ impl GpuMaterial {
 
         let base_color_texture = owned_base_color_texture
             .as_ref()
-            .unwrap_or(fallback_texture);
+            .unwrap_or(&fallback_textures.base_color);
+
+        let owned_normal_texture = material
+            .normal_texture
+            .as_ref()
+            .map(|x| GpuTexture::new(device, queue, x));
+
+        let normal_texture = owned_normal_texture
+            .as_ref()
+            .unwrap_or(&fallback_textures.normal);
 
         let bind_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: material.label.as_deref(),
@@ -302,6 +316,14 @@ impl GpuMaterial {
                 wgpu::BindGroupEntry {
                     binding: Self::BASE_COLOR_SAMPLER_BINDING,
                     resource: wgpu::BindingResource::Sampler(&base_color_texture.sampler),
+                },
+                wgpu::BindGroupEntry {
+                    binding: Self::NORMAL_TEXTURE_BINDING,
+                    resource: wgpu::BindingResource::TextureView(&normal_texture.view),
+                },
+                wgpu::BindGroupEntry {
+                    binding: Self::NORMAL_SAMPLER_BINDING,
+                    resource: wgpu::BindingResource::Sampler(&normal_texture.sampler),
                 },
             ],
         });
@@ -340,6 +362,22 @@ impl GpuMaterial {
                 },
                 wgpu::BindGroupLayoutEntry {
                     binding: Self::BASE_COLOR_SAMPLER_BINDING,
+                    visibility: wgpu::ShaderStages::FRAGMENT,
+                    ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
+                    count: None,
+                },
+                wgpu::BindGroupLayoutEntry {
+                    binding: Self::NORMAL_TEXTURE_BINDING,
+                    visibility: wgpu::ShaderStages::FRAGMENT,
+                    ty: wgpu::BindingType::Texture {
+                        sample_type: TextureSampleType::Float { filterable: true },
+                        view_dimension: wgpu::TextureViewDimension::D2,
+                        multisampled: false,
+                    },
+                    count: None,
+                },
+                wgpu::BindGroupLayoutEntry {
+                    binding: Self::NORMAL_SAMPLER_BINDING,
                     visibility: wgpu::ShaderStages::FRAGMENT,
                     ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
                     count: None,

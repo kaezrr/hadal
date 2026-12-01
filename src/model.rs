@@ -1,4 +1,4 @@
-use glam::{Mat4, Quat, Vec3, Vec4};
+use glam::{Mat4, Quat, Vec3};
 use gltf::texture::WrappingMode;
 
 #[repr(C)]
@@ -165,31 +165,34 @@ impl Transform {
     }
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Default)]
 pub struct Material {
     pub label: Option<String>,
     pub properties: MaterialProperties,
     pub base_color_texture: Option<Texture>,
-}
-
-impl Material {
-    pub const DEFAULT: Self = Self {
-        label: None,
-        properties: MaterialProperties::DEFAULT,
-        base_color_texture: None,
-    };
+    pub normal_texture: Option<Texture>,
 }
 
 #[repr(C)]
 #[derive(Debug, Clone, Copy, bytemuck::NoUninit)]
+#[expect(
+    clippy::pub_underscore_fields,
+    reason = "pub keyword is needed in order to use Default::default"
+)]
 pub struct MaterialProperties {
-    pub base_color_factor: Vec4,
+    pub base_color_factor: [f32; 4],
+    pub normal_scalar: f32,
+    pub _pad0: [f32; 3],
 }
 
-impl MaterialProperties {
-    pub const DEFAULT: Self = Self {
-        base_color_factor: Vec4::ONE,
-    };
+impl Default for MaterialProperties {
+    fn default() -> Self {
+        Self {
+            base_color_factor: [1.0; 4],
+            normal_scalar: 1.0,
+            _pad0: [0.0; 3],
+        }
+    }
 }
 
 #[derive(Debug, Clone)]

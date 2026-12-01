@@ -30,15 +30,25 @@ struct Environment_std140_0
 };
 
 @binding(0) @group(0) var<uniform> env_0 : Environment_std140_0;
-struct Material_std140_0
+struct MaterialProperties_std140_0
 {
     @align(16) base_color_factor_0 : vec4<f32>,
+    @align(16) normal_scalar_0 : f32,
+};
+
+struct Material_std140_0
+{
+    @align(16) properties_0 : MaterialProperties_std140_0,
 };
 
 @binding(0) @group(2) var<uniform> material_0 : Material_std140_0;
 @binding(1) @group(2) var material_base_color_texture_0 : texture_2d<f32>;
 
-@binding(2) @group(2) var material_sampler_0 : sampler;
+@binding(2) @group(2) var material_base_color_sampler_0 : sampler;
+
+@binding(3) @group(2) var material_normal_texture_0 : texture_2d<f32>;
+
+@binding(4) @group(2) var material_normal_sampler_0 : sampler;
 
 fn Model_to_world_position_0( this_0 : ptr<function, Model_std140_0>,  local_pos_0 : vec3<f32>) -> vec3<f32>
 {
@@ -59,7 +69,7 @@ fn Camera_world_to_clip_0( this_2 : ptr<function, Camera_std140_0>,  world_pos_0
 struct VertexOutput_0
 {
     @builtin(position) position_0 : vec4<f32>,
-    @location(0) color_1 : vec3<f32>,
+    @location(0) color_1 : vec4<f32>,
     @location(1) texture_uv_0 : vec2<f32>,
     @location(2) world_position_2 : vec3<f32>,
     @location(3) world_normal_0 : vec3<f32>,
@@ -68,7 +78,7 @@ struct VertexOutput_0
 struct vertexInput_0
 {
     @location(0) position_1 : vec3<f32>,
-    @location(1) color_2 : vec3<f32>,
+    @location(1) color_2 : vec4<f32>,
     @location(2) texture_uv_1 : vec2<f32>,
     @location(3) normal_1 : vec3<f32>,
 };
@@ -90,9 +100,9 @@ fn vs_main( _S2 : vertexInput_0) -> VertexOutput_0
     return output_0;
 }
 
-fn Material_sample_base_color_0( this_3 : ptr<function, Material_std140_0>,  this_base_color_texture_0 : texture_2d<f32>,  this_sampler_0 : sampler,  uv_0 : vec2<f32>) -> vec4<f32>
+fn Material_sample_base_color_0( this_3 : ptr<function, Material_std140_0>,  this_base_color_texture_0 : texture_2d<f32>,  this_base_color_sampler_0 : sampler,  this_normal_texture_0 : texture_2d<f32>,  this_normal_sampler_0 : sampler,  uv_0 : vec2<f32>) -> vec4<f32>
 {
-    return (*this_3).base_color_factor_0 * (textureSample((this_base_color_texture_0), (this_sampler_0), (uv_0)));
+    return (*this_3).properties_0.base_color_factor_0 * (textureSample((this_base_color_texture_0), (this_base_color_sampler_0), (uv_0)));
 }
 
 fn Camera_view_direction_to_0( this_4 : ptr<function, Camera_std140_0>,  world_pos_1 : vec3<f32>) -> vec3<f32>
@@ -125,7 +135,7 @@ struct FragmentOutput_0
 
 struct pixelInput_0
 {
-    @location(0) color_4 : vec3<f32>,
+    @location(0) color_4 : vec4<f32>,
     @location(1) texture_uv_2 : vec2<f32>,
     @location(2) world_position_3 : vec3<f32>,
     @location(3) world_normal_1 : vec3<f32>,
@@ -135,8 +145,8 @@ struct pixelInput_0
 fn fs_main( _S11 : pixelInput_0, @builtin(position) position_2 : vec4<f32>) -> FragmentOutput_0
 {
     var _S12 : Material_std140_0 = material_0;
-    var _S13 : vec4<f32> = Material_sample_base_color_0(&(_S12), material_base_color_texture_0, material_sampler_0, _S11.texture_uv_2);
-    var _S14 : vec4<f32> = _S13 * vec4<f32>(_S11.color_4, 1.0f);
+    var _S13 : vec4<f32> = Material_sample_base_color_0(&(_S12), material_base_color_texture_0, material_base_color_sampler_0, material_normal_texture_0, material_normal_sampler_0, _S11.texture_uv_2);
+    var _S14 : vec4<f32> = _S13 * _S11.color_4;
     var _S15 : vec3<f32> = normalize(_S11.world_normal_1);
     var _S16 : Camera_std140_0 = env_0.camera_0;
     var _S17 : vec3<f32> = Camera_view_direction_to_0(&(_S16), _S11.world_position_3);

@@ -34,9 +34,6 @@ impl Engine {
         let scene_bindgroup_layout = GpuScene::create_bind_group_layout(&gpu.device);
         let material_bindgroup_layout = GpuMaterial::create_bind_group_layout(&gpu.device);
 
-        let base_color_fallback_texture =
-            GpuTexture::from_pixel(&gpu.device, &gpu.queue, [255, 255, 255, 255], true);
-
         let render_scene = GpuScene::new(
             scene,
             &gpu.device,
@@ -44,7 +41,7 @@ impl Engine {
             &scene_bindgroup_layout,
             &model_bindgroup_layout,
             &material_bindgroup_layout,
-            &base_color_fallback_texture,
+            &FallbackTextures::new(&gpu.device, &gpu.queue),
         );
 
         let render_pipeline_layout =
@@ -243,5 +240,19 @@ impl DepthBuffer {
         let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
 
         Self { view }
+    }
+}
+
+pub struct FallbackTextures {
+    pub base_color: GpuTexture,
+    pub normal: GpuTexture,
+}
+
+impl FallbackTextures {
+    pub fn new(device: &wgpu::Device, queue: &wgpu::Queue) -> Self {
+        Self {
+            base_color: GpuTexture::from_pixel(device, queue, [255; 4], true),
+            normal: GpuTexture::from_pixel(device, queue, [128, 128, 255, 255], false),
+        }
     }
 }

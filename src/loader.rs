@@ -1,6 +1,6 @@
 use std::{iter::Iterator, path::Path};
 
-use glam::{Mat4, Vec3, Vec4};
+use glam::{Mat4, Vec3};
 use gltf::{
     Primitive,
     camera::Projection,
@@ -21,40 +21,38 @@ pub fn load_gltf(path: impl AsRef<Path>) -> crate::Result<Option<Scene>> {
 
     let mut materials = Vec::with_capacity(document.materials().len() + 1);
     // Insert default fallback material for meshes with no material
-    materials.push(Material::DEFAULT);
+    materials.push(Material::default());
 
     for material in document.materials() {
         let pbr = material.pbr_metallic_roughness();
 
-        let base_color_factor = Vec4::from_array(pbr.base_color_factor());
+        let mut properties = MaterialProperties {
+            base_color_factor: pbr.base_color_factor(),
+            ..Default::default()
+        };
+
         let base_color_texture = pbr.base_color_texture().and_then(|texture| {
             if texture.tex_coord() != 0 {
                 log::warn!("Non TEXCOORD0 texture detected!");
                 return None;
             }
+            Some(build_texture(&texture.texture(), &images, true))
+        });
 
-            let texture = texture.texture();
-            let sampler = texture.sampler().into();
-            let data = images[texture.source().index()].clone();
-            let (pixels, format) = format_gltf_data_to_wgpu(data.pixels, data.format, true);
-
-            Some(Texture {
-                label: texture.name().map(String::from),
-                data: pixels,
-                size: wgpu::Extent3d {
-                    width: data.width,
-                    height: data.height,
-                    depth_or_array_layers: 1,
-                },
-                format,
-                sampler,
-            })
+        let normal_texture = material.normal_texture().and_then(|texture| {
+            if texture.tex_coord() != 0 {
+                log::warn!("Non TEXCOORD0 texture detected!");
+                return None;
+            }
+            properties.normal_scalar = texture.scale();
+            Some(build_texture(&texture.texture(), &images, false))
         });
 
         materials.push(Material {
             label: material.name().map(String::from),
             base_color_texture,
-            properties: MaterialProperties { base_color_factor },
+            properties,
+            normal_texture,
         });
     }
 
@@ -85,6 +83,24 @@ pub fn load_gltf(path: impl AsRef<Path>) -> crate::Result<Option<Scene>> {
                 materials,
             }
         }))
+}
+
+fn build_texture(texture: &gltf::Texture, images: &[gltf::image::Data], is_srgb: bool) -> Texture {
+    let sampler = texture.sampler().into();
+    let data = images[texture.source().index()].clone();
+    let (pixels, format) = format_gltf_data_to_wgpu(data.pixels, data.format, is_srgb);
+
+    Texture {
+        label: texture.name().map(String::from),
+        data: pixels,
+        size: wgpu::Extent3d {
+            width: data.width,
+            height: data.height,
+            depth_or_array_layers: 1,
+        },
+        format,
+        sampler,
+    }
 }
 
 fn visit_node(
