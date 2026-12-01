@@ -17,4 +17,10 @@ public struct Material {
     public float4 sample_base_color(float2 uv) {
         return properties.base_color_factor * base_color_texture.Sample(base_color_sampler, uv);
     }
+
+    public float3 sample_normal(float2 uv) {
+        let raw_m = normal_texture.Sample(normal_sampler, uv);
+        let m = 2.0 * raw_m.xyz - 1.0;
+        return normalize(float3(properties.normal_scalar * m.xy, m.z)); 
+    }
 }

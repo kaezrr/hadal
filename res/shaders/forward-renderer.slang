@@ -12,6 +12,7 @@ struct VertexInput {
     float4 color;
     float2 texture_uv;
     float3 normal;
+    float4 tangent;
 }
 
 struct VertexOutput {
@@ -21,10 +22,16 @@ struct VertexOutput {
 
     float3 world_position;
     float3 world_normal;
-}
+    float3 world_tangent;
+    nointerpolation float bitangent_w;
 
-struct FragmentOutput {
-    float4 color: SV_Target;
+    float3x3 build_tbn_matrix() {
+        let normal = normalize(world_normal);
+        let tangent = normalize(world_tangent - dot(world_tangent, normal) * normal);
+        let bitangent = cross(normal, tangent) * bitangent_w;
+
+        return float3x3(tangent, bitangent, normal);
+    }
 }
 
 [shader("vertex")]
@@ -33,6 +40,7 @@ VertexOutput vs_main(VertexInput vertex) {
 
     let world_position = model.to_world_position(vertex.position);
     let world_normal = model.to_world_normal(vertex.normal);
+    let world_tangent = model.to_world_tangent(vertex.tangent.xyz);
 
     output.position = env.camera.world_to_clip(world_position);
     output.color = vertex.color;
@@ -40,21 +48,22 @@ VertexOutput vs_main(VertexInput vertex) {
 
     output.world_position = world_position;
     output.world_normal = world_normal;
+    output.world_tangent = world_tangent;
+    output.bitangent_w = vertex.tangent.w;
 
     return output;
 }
 
 [shader("fragment")]
-FragmentOutput fs_main(VertexOutput fragment) {
-    FragmentOutput output;
+float4 fs_main(VertexOutput fragment): SV_Target {
+    let tbn_matrix = fragment.build_tbn_matrix();
+    let normal_sample = material.sample_normal(fragment.texture_uv);
+
+    let normal_dir = normalize(mul(normal_sample, tbn_matrix));
+    let view_dir = env.camera.view_direction_to(fragment.world_position);
 
     let surface_color = material.sample_base_color(fragment.texture_uv) * fragment.color;
-    let surface_normal = normalize(fragment.world_normal);
-    let view_direction = env.camera.view_direction_to(fragment.world_position);
+    let sun_lit = shade_blinn_phong(env.sun, surface_color.rgb, normal_dir, view_dir);
 
-    let sun_lit = shade_blinn_phong(env.sun, surface_color.rgb, surface_normal, view_direction);
-    output.color = float4(sun_lit, surface_color.a);
-
-    return output;
+    return float4(sun_lit, surface_color.a);
 }
-

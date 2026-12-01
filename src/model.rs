@@ -8,6 +8,7 @@ pub struct Vertex {
     pub color: [f32; 4],
     pub texture_uv: [f32; 2],
     pub normal: [f32; 3],
+    pub tangent: [f32; 4],
 }
 
 impl Vertex {
@@ -19,6 +20,7 @@ impl Vertex {
             1 => Float32x4,
             2 => Float32x2,
             3 => Float32x3,
+            4 => Float32x4
         ],
     };
 }

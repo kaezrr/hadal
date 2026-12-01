@@ -15,7 +15,7 @@ use crate::model::{
 };
 
 /// # Errors
-/// This function errors if the file fails to import
+/// This function errors if the file fails to import or doesn't follow GLTF spec
 pub fn load_gltf(path: impl AsRef<Path>) -> crate::Result<Option<Scene>> {
     let (document, buffers, images) = gltf::import(path)?;
 
@@ -158,49 +158,59 @@ fn visit_camera(camera: &gltf::Camera, transform: Transform) -> Option<Camera> {
 fn visit_mesh(mesh: &gltf::Mesh, buffers: &[gltf::buffer::Data]) -> Vec<Mesh> {
     mesh.primitives()
         .map(|primitive| {
-            assert_eq!(primitive.mode(), gltf::mesh::Mode::Triangles); // Only can draw triangles for now
+            debug_assert_eq!(primitive.mode(), gltf::mesh::Mode::Triangles); // Only can draw triangles for now
 
-            let mut props = read_primitive(&primitive, buffers);
+            let PrimitiveVertexProperties {
+                positions,
+                colors,
+                texture_uvs,
+                normals,
+                tangents,
+                mut indices,
+            } = read_primitive(&primitive, buffers);
 
-            debug_assert_eq!(props.colors.len(), props.positions.len());
+            debug_assert_eq!(colors.len(), positions.len());
 
             let mut vertices = Vec::new();
+            let tangents = tangents.unwrap();
 
-            if let Some(normals) = props.normals {
-                for (i, &normal) in normals.iter().enumerate().take(props.positions.len()) {
+            if let Some(normals) = normals {
+                for (i, &normal) in normals.iter().enumerate().take(positions.len()) {
                     vertices.push(Vertex {
-                        position: props.positions[i],
-                        color: props.colors[i],
+                        position: positions[i],
+                        color: colors[i],
                         normal,
-                        texture_uv: props.texture_uvs[i],
+                        texture_uv: texture_uvs[i],
+                        tangent: tangents[i],
                     });
                 }
             } else {
-                for tri in props.indices.as_chunks::<3>().0 {
-                    let p0 = Vec3::from_array(props.positions[tri[0] as usize]);
-                    let p1 = Vec3::from_array(props.positions[tri[1] as usize]);
-                    let p2 = Vec3::from_array(props.positions[tri[2] as usize]);
+                for tri in indices.as_chunks::<3>().0 {
+                    let p0 = Vec3::from_array(positions[tri[0] as usize]);
+                    let p1 = Vec3::from_array(positions[tri[1] as usize]);
+                    let p2 = Vec3::from_array(positions[tri[2] as usize]);
 
                     let normal = (p1 - p0).cross(p2 - p0).normalize_or(Vec3::Y).to_array();
 
-                    for &i in tri {
+                    for i in tri.map(|i| i as usize) {
                         vertices.push(Vertex {
-                            position: props.positions[i as usize],
-                            color: props.colors[i as usize],
+                            position: positions[i],
+                            color: colors[i],
                             normal,
-                            texture_uv: props.texture_uvs[i as usize],
+                            texture_uv: texture_uvs[i],
+                            tangent: tangents[i],
                         });
                     }
                 }
 
-                props.indices = (0..vertices.len() as u32).collect();
+                indices = (0..vertices.len() as u32).collect();
             }
 
             let label = mesh
                 .name()
                 .map(|x| format!("{x}-primitive-{}", primitive.index()));
 
-            let material = primitive
+            let material_id = primitive
                 .material()
                 .index()
                 .map_or(MaterialId::DEFAULT, |i| MaterialId::from(i + 1));
@@ -208,8 +218,8 @@ fn visit_mesh(mesh: &gltf::Mesh, buffers: &[gltf::buffer::Data]) -> Vec<Mesh> {
             Mesh {
                 label,
                 vertices,
-                indices: props.indices,
-                material_id: material,
+                indices,
+                material_id,
             }
         })
         .collect()
@@ -219,20 +229,13 @@ fn read_primitive(
     primitive: &Primitive,
     buffers: &[gltf::buffer::Data],
 ) -> PrimitiveVertexProperties {
-    let reader = primitive.reader(|buffer| buffers.get(buffer.index()).map(|v| &**v));
+    let reader = primitive.reader(|buffer| buffers.get(buffer.index()).map(|v| v.as_ref()));
 
     let positions = reader
         .read_positions()
         .into_iter()
         .flatten()
         .collect::<Vec<_>>();
-
-    let indices = reader.read_indices().map_or_else(
-        || (0..positions.len() as u32).collect::<Vec<_>>(),
-        |x| x.into_u32().collect::<Vec<_>>(),
-    );
-
-    let normals = reader.read_normals().map(Iterator::collect);
 
     let colors = reader
         .read_colors(0)
@@ -244,11 +247,17 @@ fn read_primitive(
         .map(ReadTexCoords::into_f32)
         .map_or_else(|| vec![[0.0; 2]; positions.len()], Iterator::collect);
 
+    let indices = reader.read_indices().map_or_else(
+        || (0..positions.len() as u32).collect::<Vec<_>>(),
+        |x| x.into_u32().collect::<Vec<_>>(),
+    );
+
     PrimitiveVertexProperties {
         positions,
         colors,
         texture_uvs,
-        normals,
+        normals: reader.read_normals().map(Iterator::collect),
+        tangents: reader.read_tangents().map(Iterator::collect),
         indices,
     }
 }
@@ -258,6 +267,7 @@ struct PrimitiveVertexProperties {
     colors: Vec<[f32; 4]>,
     texture_uvs: Vec<[f32; 2]>,
     normals: Option<Vec<[f32; 3]>>,
+    tangents: Option<Vec<[f32; 4]>>,
     indices: Vec<u32>,
 }
 
