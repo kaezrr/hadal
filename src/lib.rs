@@ -80,7 +80,7 @@ impl ApplicationHandler for Application {
 
         log::info!("Window successfully created");
 
-        let scene = load_gltf("./res/models/DamagedHelmet.glb")
+        let scene = load_gltf("./res/models/Box.glb")
             .expect("File must exist and follow GLTF spec")
             .expect("GLTF must have atleast 1 scene");
 

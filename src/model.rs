@@ -1,13 +1,13 @@
-use glam::{Mat4, Quat, Vec2, Vec3, Vec4};
+use glam::{Mat4, Quat, Vec3, Vec4};
 use gltf::texture::WrappingMode;
 
 #[repr(C)]
 #[derive(Debug, Clone, Copy, bytemuck::NoUninit)]
 pub struct Vertex {
-    pub position: Vec3,
-    pub color: Vec3,
-    pub texture_uv: Vec2,
-    pub normal: Vec3,
+    pub position: [f32; 3],
+    pub color: [f32; 4],
+    pub texture_uv: [f32; 2],
+    pub normal: [f32; 3],
 }
 
 impl Vertex {
@@ -16,7 +16,7 @@ impl Vertex {
         step_mode: wgpu::VertexStepMode::Vertex,
         attributes: &wgpu::vertex_attr_array![
             0 => Float32x3,
-            1 => Float32x3,
+            1 => Float32x4,
             2 => Float32x2,
             3 => Float32x3,
         ],

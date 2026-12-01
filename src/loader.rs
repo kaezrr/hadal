@@ -1,6 +1,6 @@
-use std::path::Path;
+use std::{iter::Iterator, path::Path};
 
-use glam::{Mat4, Vec2, Vec3, Vec4};
+use glam::{Mat4, Vec3, Vec4};
 use gltf::{
     Primitive,
     camera::Projection,
@@ -161,11 +161,11 @@ fn visit_mesh(mesh: &gltf::Mesh, buffers: &[gltf::buffer::Data]) -> Vec<Mesh> {
                 }
             } else {
                 for tri in props.indices.as_chunks::<3>().0 {
-                    let p0 = props.positions[tri[0] as usize];
-                    let p1 = props.positions[tri[1] as usize];
-                    let p2 = props.positions[tri[2] as usize];
+                    let p0 = Vec3::from_array(props.positions[tri[0] as usize]);
+                    let p1 = Vec3::from_array(props.positions[tri[1] as usize]);
+                    let p2 = Vec3::from_array(props.positions[tri[2] as usize]);
 
-                    let normal = (p1 - p0).cross(p2 - p0).normalize_or(Vec3::Y);
+                    let normal = (p1 - p0).cross(p2 - p0).normalize_or(Vec3::Y).to_array();
 
                     for &i in tri {
                         vertices.push(Vertex {
@@ -209,7 +209,6 @@ fn read_primitive(
         .read_positions()
         .into_iter()
         .flatten()
-        .map(Vec3::from_array)
         .collect::<Vec<_>>();
 
     let indices = reader.read_indices().map_or_else(
@@ -217,49 +216,33 @@ fn read_primitive(
         |x| x.into_u32().collect::<Vec<_>>(),
     );
 
-    let color = Vec4::from_array(
-        primitive
-            .material()
-            .pbr_metallic_roughness()
-            .base_color_factor(),
-    )
-    .truncate();
-
-    let normals = reader
-        .read_normals()
-        .map(|x| x.map(Vec3::from_array).collect());
+    let normals = reader.read_normals().map(Iterator::collect);
 
     let colors = reader
         .read_colors(0)
-        .map(ReadColors::into_rgb_f32)
-        .map_or_else(
-            || vec![color; positions.len()],
-            |x| x.map(Vec3::from_array).collect(),
-        );
+        .map(ReadColors::into_rgba_f32)
+        .map_or_else(|| vec![[1.0; 4]; positions.len()], Iterator::collect);
 
     let texture_uvs = reader
         .read_tex_coords(0)
         .map(ReadTexCoords::into_f32)
-        .map_or_else(
-            || vec![Vec2::ZERO; positions.len()],
-            |x| x.map(Vec2::from_array).collect(),
-        );
+        .map_or_else(|| vec![[0.0; 2]; positions.len()], Iterator::collect);
 
     PrimitiveVertexProperties {
         positions,
-        indices,
         colors,
-        normals,
         texture_uvs,
+        normals,
+        indices,
     }
 }
 
 struct PrimitiveVertexProperties {
-    positions: Vec<Vec3>,
+    positions: Vec<[f32; 3]>,
+    colors: Vec<[f32; 4]>,
+    texture_uvs: Vec<[f32; 2]>,
+    normals: Option<Vec<[f32; 3]>>,
     indices: Vec<u32>,
-    colors: Vec<Vec3>,
-    normals: Option<Vec<Vec3>>,
-    texture_uvs: Vec<Vec2>,
 }
 
 /// Convert GLTF image data to appropriate wgpu texture data with padding along with the equivalent wgpu format

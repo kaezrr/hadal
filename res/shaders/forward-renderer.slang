@@ -9,14 +9,14 @@ ParameterBlock<Material> material;
 
 struct VertexInput {
     float3 position;
-    float3 color;
+    float4 color;
     float2 texture_uv;
     float3 normal;
 }
 
 struct VertexOutput {
     float4 position: SV_Position;
-    float3 color;
+    float4 color;
     float2 texture_uv;
 
     float3 world_position;
@@ -48,7 +48,7 @@ VertexOutput vs_main(VertexInput vertex) {
 FragmentOutput fs_main(VertexOutput fragment) {
     FragmentOutput output;
 
-    let surface_color = material.sample_base_color(fragment.texture_uv) * float4(fragment.color, 1.0);
+    let surface_color = material.sample_base_color(fragment.texture_uv) * fragment.color;
     let surface_normal = normalize(fragment.world_normal);
     let view_direction = env.camera.view_direction_to(fragment.world_position);
 
