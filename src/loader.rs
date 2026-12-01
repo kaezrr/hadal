@@ -14,7 +14,9 @@ use crate::model::{
     Texture, Transform, Vertex,
 };
 
-pub fn load_gltf(path: impl AsRef<Path>) -> crate::Result<Scene> {
+/// # Errors
+/// This function errors if the file fails to import
+pub fn load_gltf(path: impl AsRef<Path>) -> crate::Result<Option<Scene>> {
     let (document, buffers, images) = gltf::import(path)?;
 
     let mut materials = Vec::with_capacity(document.materials().len() + 1);
@@ -56,7 +58,7 @@ pub fn load_gltf(path: impl AsRef<Path>) -> crate::Result<Scene> {
         });
     }
 
-    let scene = document
+    Ok(document
         .default_scene()
         .or_else(|| document.scenes().next())
         .map(|scene| {
@@ -82,10 +84,7 @@ pub fn load_gltf(path: impl AsRef<Path>) -> crate::Result<Scene> {
                 models,
                 materials,
             }
-        })
-        .expect("GLTF must have atleast 1 scene.");
-
-    Ok(scene)
+        }))
 }
 
 fn visit_node(

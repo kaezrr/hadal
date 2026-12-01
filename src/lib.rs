@@ -31,11 +31,14 @@ pub enum Error {
     #[error("Failed to request device: {0}")]
     RequestDevice(#[from] wgpu::RequestDeviceError),
 
-    #[error("Error loading GLTF file {0}")]
+    #[error("Error loading GLTF file: {0}")]
     GltfLoader(#[from] gltf::Error),
 
-    #[error("IO Error {0}")]
+    #[error("IO Error: {0}")]
     FileIo(#[from] std::io::Error),
+
+    #[error("Dimension Error: Window size cannot be zero")]
+    ZeroSizedWindow,
 }
 
 type Result<T> = core::result::Result<T, Error>;
@@ -77,7 +80,9 @@ impl ApplicationHandler for Application {
 
         log::info!("Window successfully created");
 
-        let scene = load_gltf("./res/models/DamagedHelmet.glb").expect("load model");
+        let scene = load_gltf("./res/models/DamagedHelmet.glb")
+            .expect("File must exist and follow GLTF spec")
+            .expect("GLTF must have atleast 1 scene");
 
         let engine = Engine::new(window.clone(), &scene, width, height)
             .expect("failed to initialize engine");

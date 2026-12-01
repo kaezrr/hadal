@@ -70,8 +70,8 @@ impl Engine {
 
         let depth_buffer = DepthBuffer::new(
             &gpu.device,
-            gpu.config.width.try_into().unwrap(),
-            gpu.config.height.try_into().unwrap(),
+            NonZeroU32::new(gpu.config.width).ok_or(crate::Error::ZeroSizedWindow)?,
+            NonZeroU32::new(gpu.config.height).ok_or(crate::Error::ZeroSizedWindow)?,
         );
 
         let render_pipeline = gpu
@@ -218,7 +218,6 @@ impl Engine {
 
 pub struct DepthBuffer {
     view: wgpu::TextureView,
-    texture: wgpu::Texture,
 }
 
 impl DepthBuffer {
@@ -243,6 +242,6 @@ impl DepthBuffer {
 
         let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
 
-        Self { view, texture }
+        Self { view }
     }
 }

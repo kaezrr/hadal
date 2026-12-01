@@ -254,6 +254,7 @@ impl GpuCamera {
 }
 
 #[derive(Debug)]
+#[expect(unused, reason = "material properties don't dynamically change yet")]
 pub struct GpuMaterial {
     pub properties_buffer: wgpu::Buffer,
     pub bind_group: wgpu::BindGroup,
