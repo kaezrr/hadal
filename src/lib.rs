@@ -1,5 +1,6 @@
 mod engine;
 mod loader;
+mod mikktspace;
 mod model;
 
 use glam::Quat;
@@ -86,7 +87,7 @@ impl ApplicationHandler for Application {
 
         log::info!("Window successfully created");
 
-        let scene = load_gltf("./res/models/NormalTangentMirrorTest.glb")
+        let scene = load_gltf("./res/models/DamagedHelmet.glb")
             .expect("File must exist, follow GLTF spec and have atleast 1 scene");
 
         let engine = Engine::new(window.clone(), &scene, width, height)
