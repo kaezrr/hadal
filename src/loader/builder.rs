@@ -1,12 +1,9 @@
-use glam::Mat4;
+use glam::{Mat4, Vec3};
 use gltf::camera::Projection;
-
-use glam::Vec3;
 
 use crate::loader::geometry::Geometry;
 use crate::mikktspace::MikktspaceVertices;
-use crate::model::MaterialId;
-use crate::model::{Camera, Mesh, Model, Transform, Vertex};
+use crate::model::{Camera, MaterialId, Mesh, Model, Transform, Vertex};
 
 pub struct SceneBuilder<'a> {
     pub models: Vec<Model>,

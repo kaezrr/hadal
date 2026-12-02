@@ -3,23 +3,20 @@ mod loader;
 mod mikktspace;
 mod model;
 
+use std::num::NonZeroU32;
+use std::sync::Arc;
+
 use glam::Quat;
-use std::{num::NonZeroU32, sync::Arc};
-use winit::{
-    application::ApplicationHandler,
-    dpi::LogicalSize,
-    event::{DeviceEvent, DeviceId, KeyEvent, MouseButton, WindowEvent},
-    event_loop::ActiveEventLoop,
-    keyboard::{KeyCode, PhysicalKey},
-    window::{Window, WindowId},
-};
+use loader::load_gltf;
+use winit::application::ApplicationHandler;
+use winit::dpi::LogicalSize;
+use winit::event::{DeviceEvent, DeviceId, KeyEvent, MouseButton, WindowEvent};
+use winit::event_loop::ActiveEventLoop;
+use winit::keyboard::{KeyCode, PhysicalKey};
+use winit::window::{Window, WindowId};
 
-use crate::{
-    engine::Engine,
-    model::{Camera, Scene},
-};
-
-pub use loader::load_gltf;
+use crate::engine::Engine;
+use crate::model::{Camera, Scene};
 
 #[derive(Debug, thiserror::Error)]
 pub enum Error {

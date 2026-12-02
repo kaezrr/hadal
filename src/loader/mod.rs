@@ -6,10 +6,9 @@ use std::path::Path;
 
 use glam::Mat4;
 
-use crate::{
-    loader::{builder::SceneBuilder, material::build_materials},
-    model::{Environment, Light, Scene},
-};
+use crate::loader::builder::SceneBuilder;
+use crate::loader::material::build_materials;
+use crate::model::{Environment, Light, Scene};
 
 /// # Errors
 /// This function errors if the file fails to import, doesn't follow GLTF spec, or has no scenes.

@@ -1,19 +1,18 @@
 mod gpu;
 mod model;
 
-use crate::{
-    Result,
-    engine::model::{GpuMaterial, GpuModel, GpuScene, GpuTexture},
-    model::{Scene, Vertex},
-};
-
 use std::num::NonZeroU32;
 
+use wgpu::wgt::WgpuHasDisplayHandle;
 use wgpu::{
     DepthBiasState, DepthStencilState, IndexFormat, PipelineCompilationOptions,
     RenderPassColorAttachment, RenderPassDepthStencilAttachment, RenderPassDescriptor,
-    StencilState, TextureViewDescriptor, wgt::WgpuHasDisplayHandle,
+    StencilState, TextureViewDescriptor,
 };
+
+use crate::Result;
+use crate::engine::model::{GpuMaterial, GpuModel, GpuScene, GpuTexture};
+use crate::model::{Scene, Vertex};
 
 pub struct Engine {
     gpu: gpu::GpuContext,

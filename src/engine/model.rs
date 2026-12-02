@@ -1,14 +1,13 @@
 use core::mem::size_of;
 
 use glam::{Mat3, Mat4, Vec3, Vec4};
-use wgpu::{TexelCopyTextureInfo, TextureSampleType, TextureViewDescriptor, util::DeviceExt};
+use wgpu::util::DeviceExt;
+use wgpu::{TexelCopyTextureInfo, TextureSampleType, TextureViewDescriptor};
 
-use crate::{
-    engine::FallbackTextures,
-    model::{
-        Camera, Environment, Light, Material, MaterialId, MaterialProperties, Mesh, Model, Scene,
-        Texture, Transform,
-    },
+use crate::engine::FallbackTextures;
+use crate::model::{
+    Camera, Environment, Light, Material, MaterialId, MaterialProperties, Mesh, Model, Scene,
+    Texture, Transform,
 };
 
 #[derive(Debug)]
