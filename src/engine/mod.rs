@@ -1,4 +1,5 @@
 mod gpu;
+mod hdr;
 mod model;
 
 use std::num::NonZeroU32;
@@ -11,12 +12,14 @@ use wgpu::{
 };
 
 use crate::Result;
+use crate::engine::hdr::HdrTonemapPipeline;
 use crate::engine::model::{GpuMaterial, GpuModel, GpuScene, GpuTexture};
 use crate::model::{Scene, Vertex};
 
 pub struct Engine {
     gpu: gpu::GpuContext,
     render_pipeline: wgpu::RenderPipeline,
+    hdr_tonemap_pipeline: HdrTonemapPipeline,
 
     depth_buffer: DepthBuffer,
     scene: GpuScene,
@@ -84,7 +87,6 @@ impl Engine {
 
                 primitive: wgpu::PrimitiveState {
                     topology: wgpu::PrimitiveTopology::TriangleList,
-                    strip_index_format: None,
                     front_face: wgpu::FrontFace::Ccw,
                     cull_mode: Some(wgpu::Face::Back),
                     ..Default::default()
@@ -104,7 +106,7 @@ impl Engine {
                     entry_point: Some("fs_main"),
                     compilation_options: PipelineCompilationOptions::default(),
                     targets: &[Some(wgpu::ColorTargetState {
-                        format: gpu.config.format,
+                        format: HdrTonemapPipeline::FORMAT,
                         blend: Some(wgpu::BlendState::REPLACE),
                         write_mask: wgpu::ColorWrites::ALL,
                     })],
@@ -113,9 +115,12 @@ impl Engine {
                 cache: None,
             });
 
+        let hdr_tonemap_pipeline = HdrTonemapPipeline::new(&gpu, &hdr::HdrTonemap::default());
+
         Ok(Self {
             gpu,
             render_pipeline,
+            hdr_tonemap_pipeline,
 
             depth_buffer,
             scene: render_scene,
@@ -128,14 +133,6 @@ impl Engine {
             return;
         };
 
-        let surface_view = surface_texture.texture.create_view(&TextureViewDescriptor {
-            label: Some("surface_view"),
-            format: Some(self.gpu.config.format),
-            dimension: Some(wgpu::TextureViewDimension::D2),
-            usage: Some(self.gpu.config.usage),
-            ..Default::default()
-        });
-
         let mut command_encoder = self
             .gpu
             .device
@@ -145,7 +142,7 @@ impl Engine {
             label: Some("render_pass"),
 
             color_attachments: &[Some(RenderPassColorAttachment {
-                view: &surface_view,
+                view: self.hdr_tonemap_pipeline.hdr_view(),
                 depth_slice: None,
                 resolve_target: None,
                 ops: wgpu::Operations {
@@ -185,6 +182,17 @@ impl Engine {
 
         drop(render_pass);
 
+        let surface_view = surface_texture.texture.create_view(&TextureViewDescriptor {
+            label: Some("surface_view"),
+            format: Some(self.gpu.config.format),
+            dimension: Some(wgpu::TextureViewDimension::D2),
+            usage: Some(self.gpu.config.usage),
+            ..Default::default()
+        });
+
+        self.hdr_tonemap_pipeline
+            .record(&mut command_encoder, &surface_view);
+
         self.gpu.queue.submit([command_encoder.finish()]);
         self.gpu.queue.present(surface_texture);
 
@@ -209,6 +217,7 @@ impl Engine {
     pub fn resize_surface(&mut self, width: NonZeroU32, height: NonZeroU32) {
         self.gpu.configure_surface_with_size(width, height);
         self.depth_buffer = DepthBuffer::new(&self.gpu.device, width, height);
+        self.hdr_tonemap_pipeline.update_surface(&self.gpu);
     }
 }
 

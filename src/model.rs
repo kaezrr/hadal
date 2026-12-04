@@ -181,10 +181,6 @@ pub struct Material {
 
 #[repr(C)]
 #[derive(Debug, Clone, Copy, bytemuck::NoUninit)]
-#[expect(
-    clippy::pub_underscore_fields,
-    reason = "pub keyword is needed in order to use Default::default"
-)]
 pub struct MaterialProperties {
     pub base_color_factor: [f32; 4],
     pub normal_scalar: f32,
@@ -204,13 +200,13 @@ impl Default for MaterialProperties {
 #[derive(Debug, Clone)]
 pub struct Texture {
     pub label: Option<String>,
-    pub data: Vec<u8>,
+    pub data: Option<Vec<u8>>,
     pub size: wgpu::Extent3d,
     pub format: wgpu::TextureFormat,
     pub sampler: Sampler,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Default, Clone)]
 pub struct Sampler {
     pub mag_filter: wgpu::FilterMode,
     pub min_filter: wgpu::FilterMode,

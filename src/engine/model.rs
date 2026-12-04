@@ -282,10 +282,12 @@ impl GpuMaterial {
             usage: wgpu::BufferUsages::UNIFORM,
         });
 
+        let usage = wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST;
+
         let owned_base_color_texture = material
             .base_color_texture
             .as_ref()
-            .map(|x| GpuTexture::new(device, queue, x));
+            .map(|x| GpuTexture::new(device, queue, x, usage));
 
         let base_color_texture = owned_base_color_texture
             .as_ref()
@@ -294,7 +296,7 @@ impl GpuMaterial {
         let owned_normal_texture = material
             .normal_texture
             .as_ref()
-            .map(|x| GpuTexture::new(device, queue, x));
+            .map(|x| GpuTexture::new(device, queue, x, usage));
 
         let normal_texture = owned_normal_texture
             .as_ref()
@@ -388,12 +390,17 @@ impl GpuMaterial {
 
 #[derive(Debug)]
 pub struct GpuTexture {
-    view: wgpu::TextureView,
-    sampler: wgpu::Sampler,
+    pub view: wgpu::TextureView,
+    pub sampler: wgpu::Sampler,
 }
 
 impl GpuTexture {
-    pub fn new(device: &wgpu::Device, queue: &wgpu::Queue, texture: &Texture) -> Self {
+    pub fn new(
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        texture: &Texture,
+        usage: wgpu::TextureUsages,
+    ) -> Self {
         let gpu_texture = device.create_texture(&wgpu::TextureDescriptor {
             label: texture.label.as_deref(),
             size: texture.size,
@@ -401,28 +408,30 @@ impl GpuTexture {
             sample_count: 1,
             dimension: wgpu::TextureDimension::D2,
             format: texture.format,
-            usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+            usage,
             view_formats: &[],
         });
 
-        queue.write_texture(
-            TexelCopyTextureInfo {
-                texture: &gpu_texture,
-                mip_level: 0,
-                origin: wgpu::Origin3d::ZERO,
-                aspect: wgpu::TextureAspect::All,
-            },
-            &texture.data,
-            wgpu::TexelCopyBufferLayout {
-                offset: 0,
-                bytes_per_row: texture
-                    .format
-                    .block_copy_size(None)
-                    .map(|x| x * texture.size.width),
-                rows_per_image: Some(texture.size.height),
-            },
-            texture.size,
-        );
+        if let Some(data) = texture.data.as_ref() {
+            queue.write_texture(
+                TexelCopyTextureInfo {
+                    texture: &gpu_texture,
+                    mip_level: 0,
+                    origin: wgpu::Origin3d::ZERO,
+                    aspect: wgpu::TextureAspect::All,
+                },
+                data,
+                wgpu::TexelCopyBufferLayout {
+                    offset: 0,
+                    bytes_per_row: texture
+                        .format
+                        .block_copy_size(None)
+                        .map(|x| x * texture.size.width),
+                    rows_per_image: Some(texture.size.height),
+                },
+                texture.size,
+            );
+        }
 
         let view = gpu_texture.create_view(&TextureViewDescriptor::default());
 

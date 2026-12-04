@@ -72,7 +72,7 @@ impl ApplicationHandler for Application {
 
         let window = {
             let window_attr = Window::default_attributes()
-                .with_title("Hadal - PROJECT")
+                .with_title("Hadal")
                 .with_inner_size(LogicalSize::new(width.get(), height.get()));
 
             Arc::new(
@@ -84,7 +84,13 @@ impl ApplicationHandler for Application {
 
         log::info!("Window successfully created");
 
-        let scene = load_gltf("./res/models/DamagedHelmet.glb")
+        let model_path = std::env::args()
+            .collect::<Vec<_>>()
+            .get(1)
+            .cloned()
+            .expect("Model path must exist");
+
+        let scene = load_gltf(model_path)
             .expect("File must exist, follow GLTF spec and have atleast 1 scene");
 
         let engine = Engine::new(window.clone(), &scene, width, height)

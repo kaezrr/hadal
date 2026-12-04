@@ -1,10 +1,10 @@
 export RUST_LOG := "info"
 
-run:
-    cargo run
+run *args:
+    cargo run -- {{args}}
 
-build-run: shaderc
-    cargo run
+build-run *args: build 
+    cargo run -- {{args}}
 
 build: shaderc
     cargo build

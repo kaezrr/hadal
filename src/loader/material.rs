@@ -58,7 +58,7 @@ fn build_texture(texture: &gltf::Texture, images: &[Data], image_type: ColorSpac
 
     Texture {
         label: texture.name().map(String::from),
-        data,
+        data: Some(data),
         size: wgpu::Extent3d {
             width: image.width,
             height: image.height,
