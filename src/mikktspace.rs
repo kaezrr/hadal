@@ -45,12 +45,14 @@ impl bevy_mikktspace::Geometry for MikktspaceVertices {
         let vertex = self.get_mut(face, vert);
         vertex.tangent = tangent_space.map_or_else(
             || generate_fallback_tangent(vertex.normal),
-            |x| x.tangent_encoded(),
+            |x| {
+                // Flip the bitangent_w because the bevy_mikktspace crate assumes V points upwards, not
+                // downards, which is the exact opposite of GLTF standard
+                let mut tangent = x.tangent_encoded();
+                tangent[3] = -tangent[3];
+                tangent
+            },
         );
-
-        // Flip the bitangent_w because the bevy_mikktspace crate assumes V points upwards, not
-        // downards, which is the exact opposite of GLTF standard
-        vertex.tangent[3] = -vertex.tangent[3];
     }
 }
 

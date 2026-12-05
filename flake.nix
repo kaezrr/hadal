@@ -40,13 +40,16 @@
           vulkan-tools
         ];
 
-        env.RUSTFLAGS = "-Zshare-generics=y -C link-arg=-fuse-ld=mold -C link-args=-Wl,-rpath,${
-          pkgs.lib.makeLibraryPath [
-            pkgs.wayland
-            pkgs.vulkan-loader
-            pkgs.libxkbcommon
-          ]
-        }";
+        env.RUSTFLAGS = builtins.concatStringsSep " " [
+          "-C link-arg=-fuse-ld=mold"
+          "-C link-args=-Wl,-rpath,${
+            pkgs.lib.makeLibraryPath [
+              pkgs.wayland
+              pkgs.vulkan-loader
+              pkgs.libxkbcommon
+            ]
+          }"
+        ];
       };
     };
 }
