@@ -18,8 +18,12 @@ pub fn build_materials(materials: gltf::iter::Materials, images: &[Data]) -> Vec
 fn build_material(material: &gltf::Material, images: &[Data]) -> Material {
     let pbr = material.pbr_metallic_roughness();
 
-    let mut properties = MaterialProperties {
+    let properties = MaterialProperties {
         base_color_factor: pbr.base_color_factor(),
+        normal_scalar: material.normal_texture().map_or(1.0, |x| x.scale()),
+        emissive_factor: material.emissive_factor(),
+        metallic_factor: pbr.metallic_factor(),
+        roughness_factor: pbr.roughness_factor(),
         ..Default::default()
     };
 
@@ -36,7 +40,38 @@ fn build_material(material: &gltf::Material, images: &[Data]) -> Material {
             log::warn!("Non TEXCOORD0 texture detected!");
             return None;
         }
-        properties.normal_scalar = texture.scale();
+        Some(build_texture(
+            &texture.texture(),
+            images,
+            ColorSpace::Linear,
+        ))
+    });
+
+    let emissive_texture = material.emissive_texture().and_then(|texture| {
+        if texture.tex_coord() != 0 {
+            log::warn!("Non TEXCOORD0 texture detected!");
+            return None;
+        }
+        Some(build_texture(&texture.texture(), images, ColorSpace::Srgb))
+    });
+
+    let metallic_roughness_texture = pbr.metallic_roughness_texture().and_then(|texture| {
+        if texture.tex_coord() != 0 {
+            log::warn!("Non TEXCOORD0 texture detected!");
+            return None;
+        }
+        Some(build_texture(
+            &texture.texture(),
+            images,
+            ColorSpace::Linear,
+        ))
+    });
+
+    let occlusion_texture = material.occlusion_texture().and_then(|texture| {
+        if texture.tex_coord() != 0 {
+            log::warn!("Non TEXCOORD0 texture detected!");
+            return None;
+        }
         Some(build_texture(
             &texture.texture(),
             images,
@@ -49,6 +84,9 @@ fn build_material(material: &gltf::Material, images: &[Data]) -> Material {
         base_color_texture,
         properties,
         normal_texture,
+        emissive_texture,
+        metallic_roughness_texture,
+        occlusion_texture,
     }
 }
 

@@ -264,10 +264,21 @@ pub struct GpuMaterial {
 
 impl GpuMaterial {
     const PROPERTIES_BINDING: u32 = 0;
+
     const BASE_COLOR_TEXTURE_BINDING: u32 = 1;
     const BASE_COLOR_SAMPLER_BINDING: u32 = 2;
+
     const NORMAL_TEXTURE_BINDING: u32 = 3;
     const NORMAL_SAMPLER_BINDING: u32 = 4;
+
+    const EMISSIVE_TEXTURE_BINDING: u32 = 5;
+    const EMISSIVE_SAMPLER_BINDING: u32 = 6;
+
+    const METALLIC_ROUGHNESS_TEXTURE_BINDING: u32 = 7;
+    const METALLIC_ROUGHNESS_SAMPLER_BINDING: u32 = 8;
+
+    const OCCLUSION_TEXTURE_BINDING: u32 = 9;
+    const OCCLUSION_SAMPLER_BINDING: u32 = 10;
 
     pub fn new(
         device: &wgpu::Device,
@@ -284,23 +295,30 @@ impl GpuMaterial {
 
         let usage = wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST;
 
-        let owned_base_color_texture = material
-            .base_color_texture
-            .as_ref()
-            .map(|x| GpuTexture::new(device, queue, x, usage));
+        let base_color_texture = material.base_color_texture.as_ref().map_or_else(
+            || fallback_textures.base_color.clone(),
+            |x| GpuTexture::new(device, queue, x, usage),
+        );
 
-        let base_color_texture = owned_base_color_texture
-            .as_ref()
-            .unwrap_or(&fallback_textures.base_color);
+        let normal_texture = material.normal_texture.as_ref().map_or_else(
+            || fallback_textures.normal.clone(),
+            |x| GpuTexture::new(device, queue, x, usage),
+        );
 
-        let owned_normal_texture = material
-            .normal_texture
-            .as_ref()
-            .map(|x| GpuTexture::new(device, queue, x, usage));
+        let emissive_texture = material.emissive_texture.as_ref().map_or_else(
+            || fallback_textures.emissive.clone(),
+            |x| GpuTexture::new(device, queue, x, usage),
+        );
 
-        let normal_texture = owned_normal_texture
-            .as_ref()
-            .unwrap_or(&fallback_textures.normal);
+        let metallic_roughness_texture = material.metallic_roughness_texture.as_ref().map_or_else(
+            || fallback_textures.metallic_roughness.clone(),
+            |x| GpuTexture::new(device, queue, x, usage),
+        );
+
+        let occlusion_texture = material.occlusion_texture.as_ref().map_or_else(
+            || fallback_textures.occlusion.clone(),
+            |x| GpuTexture::new(device, queue, x, usage),
+        );
 
         let bind_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: material.label.as_deref(),
@@ -325,6 +343,30 @@ impl GpuMaterial {
                 wgpu::BindGroupEntry {
                     binding: Self::NORMAL_SAMPLER_BINDING,
                     resource: wgpu::BindingResource::Sampler(&normal_texture.sampler),
+                },
+                wgpu::BindGroupEntry {
+                    binding: Self::EMISSIVE_TEXTURE_BINDING,
+                    resource: wgpu::BindingResource::TextureView(&emissive_texture.view),
+                },
+                wgpu::BindGroupEntry {
+                    binding: Self::EMISSIVE_SAMPLER_BINDING,
+                    resource: wgpu::BindingResource::Sampler(&emissive_texture.sampler),
+                },
+                wgpu::BindGroupEntry {
+                    binding: Self::METALLIC_ROUGHNESS_TEXTURE_BINDING,
+                    resource: wgpu::BindingResource::TextureView(&metallic_roughness_texture.view),
+                },
+                wgpu::BindGroupEntry {
+                    binding: Self::METALLIC_ROUGHNESS_SAMPLER_BINDING,
+                    resource: wgpu::BindingResource::Sampler(&metallic_roughness_texture.sampler),
+                },
+                wgpu::BindGroupEntry {
+                    binding: Self::OCCLUSION_TEXTURE_BINDING,
+                    resource: wgpu::BindingResource::TextureView(&occlusion_texture.view),
+                },
+                wgpu::BindGroupEntry {
+                    binding: Self::OCCLUSION_SAMPLER_BINDING,
+                    resource: wgpu::BindingResource::Sampler(&occlusion_texture.sampler),
                 },
             ],
         });
@@ -383,12 +425,60 @@ impl GpuMaterial {
                     ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
                     count: None,
                 },
+                wgpu::BindGroupLayoutEntry {
+                    binding: Self::EMISSIVE_TEXTURE_BINDING,
+                    visibility: wgpu::ShaderStages::FRAGMENT,
+                    ty: wgpu::BindingType::Texture {
+                        sample_type: TextureSampleType::Float { filterable: true },
+                        view_dimension: wgpu::TextureViewDimension::D2,
+                        multisampled: false,
+                    },
+                    count: None,
+                },
+                wgpu::BindGroupLayoutEntry {
+                    binding: Self::EMISSIVE_SAMPLER_BINDING,
+                    visibility: wgpu::ShaderStages::FRAGMENT,
+                    ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
+                    count: None,
+                },
+                wgpu::BindGroupLayoutEntry {
+                    binding: Self::METALLIC_ROUGHNESS_TEXTURE_BINDING,
+                    visibility: wgpu::ShaderStages::FRAGMENT,
+                    ty: wgpu::BindingType::Texture {
+                        sample_type: TextureSampleType::Float { filterable: true },
+                        view_dimension: wgpu::TextureViewDimension::D2,
+                        multisampled: false,
+                    },
+                    count: None,
+                },
+                wgpu::BindGroupLayoutEntry {
+                    binding: Self::METALLIC_ROUGHNESS_SAMPLER_BINDING,
+                    visibility: wgpu::ShaderStages::FRAGMENT,
+                    ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
+                    count: None,
+                },
+                wgpu::BindGroupLayoutEntry {
+                    binding: Self::OCCLUSION_TEXTURE_BINDING,
+                    visibility: wgpu::ShaderStages::FRAGMENT,
+                    ty: wgpu::BindingType::Texture {
+                        sample_type: TextureSampleType::Float { filterable: true },
+                        view_dimension: wgpu::TextureViewDimension::D2,
+                        multisampled: false,
+                    },
+                    count: None,
+                },
+                wgpu::BindGroupLayoutEntry {
+                    binding: Self::OCCLUSION_SAMPLER_BINDING,
+                    visibility: wgpu::ShaderStages::FRAGMENT,
+                    ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
+                    count: None,
+                },
             ],
         })
     }
 }
 
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct GpuTexture {
     pub view: wgpu::TextureView,
     pub sampler: wgpu::Sampler,

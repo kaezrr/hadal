@@ -254,6 +254,9 @@ impl DepthBuffer {
 pub struct FallbackTextures {
     pub base_color: GpuTexture,
     pub normal: GpuTexture,
+    pub emissive: GpuTexture,
+    pub metallic_roughness: GpuTexture,
+    pub occlusion: GpuTexture,
 }
 
 impl FallbackTextures {
@@ -269,6 +272,24 @@ impl FallbackTextures {
                 device,
                 queue,
                 [128, 128, 255, 255],
+                wgpu::TextureFormat::Rgba8Unorm,
+            ),
+            emissive: GpuTexture::from_pixel(
+                device,
+                queue,
+                [0, 0, 0, 255],
+                wgpu::TextureFormat::Rgba8UnormSrgb,
+            ),
+            metallic_roughness: GpuTexture::from_pixel(
+                device,
+                queue,
+                [255, 255, 255, 255],
+                wgpu::TextureFormat::Rgba8Unorm,
+            ),
+            occlusion: GpuTexture::from_pixel(
+                device,
+                queue,
+                [255, 255, 255, 255],
                 wgpu::TextureFormat::Rgba8Unorm,
             ),
         }

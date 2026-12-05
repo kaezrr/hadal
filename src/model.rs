@@ -177,14 +177,21 @@ pub struct Material {
     pub properties: MaterialProperties,
     pub base_color_texture: Option<Texture>,
     pub normal_texture: Option<Texture>,
+    pub emissive_texture: Option<Texture>,
+    pub metallic_roughness_texture: Option<Texture>,
+    pub occlusion_texture: Option<Texture>,
 }
 
 #[repr(C)]
 #[derive(Debug, Clone, Copy, bytemuck::NoUninit)]
 pub struct MaterialProperties {
     pub base_color_factor: [f32; 4],
+    pub emissive_factor: [f32; 3],
     pub normal_scalar: f32,
-    pub _pad0: [f32; 3],
+    pub metallic_factor: f32,
+    pub roughness_factor: f32,
+    pub occlusion_strength: f32,
+    pub _pad0: f32,
 }
 
 impl Default for MaterialProperties {
@@ -192,7 +199,11 @@ impl Default for MaterialProperties {
         Self {
             base_color_factor: [1.0; 4],
             normal_scalar: 1.0,
-            _pad0: [0.0; 3],
+            emissive_factor: [0.0; 3],
+            metallic_factor: 1.0,
+            roughness_factor: 1.0,
+            occlusion_strength: 1.0,
+            _pad0: f32::default(),
         }
     }
 }
